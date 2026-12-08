@@ -1,8 +1,13 @@
 # RobotBase MCP Server
 
-> **Status 2026-11-23 — v0.33.0.** Hosted Web3 serves **72 read-only tools across 10 live chains**.
+> **Status 2026-12-08 — v0.36.0.** Hosted Web3 serves **61 read-only tools across 8 live chains**.
 > `server_editions.py` is the full hosted multi-edition implementation.
 > `server.py` remains the dependency-free reference subset for local self-hosting.
+
+## Changelog
+
+- **2026-12-08 — v0.36.0**: restored the BTC (9382) and XMR (9381) self-hosted nodes with uplink rate limits; RobotBase is back to **8 live chains / 61 Web3 tools**. LTC and ZEC were retired from the MCP surface earlier (their containers no longer exist). Cloudflare Tunnel for `robotbase.cc` was recreated and DNS repointed.
+- **2026-11-26 — v0.35.1**: shared 10-call/day/IP free pool, registry metadata and 17 web tools.
 
 **One MCP endpoint for agents: search the web, read public pages, verify on-chain truth, and pay per call.**
 
@@ -10,10 +15,10 @@
 
 | Edition | Endpoint | Tools | Audience |
 |---|---|---:|---|
-| **Web3** | `https://web3.robotbase.cc/mcp` | **72** | chain verification, risk, prediction markets, crypto trends |
+| **Web3** | `https://web3.robotbase.cc/mcp` | **61** | chain verification, risk, prediction markets, crypto trends |
 | **Dev** | `https://dev.robotbase.cc/mcp` | **18** | GitHub / HF / npm / PyPI / HN trends + web |
 | **Content** | `https://content.robotbase.cc/mcp` | **35** | social hot lists, attention trends, CyberLibrary + web |
-| Compatibility alias | `https://robotbase.cc/mcp` | **72** | alias of the Web3 edition |
+| Compatibility alias | `https://robotbase.cc/mcp` | **61** | alias of the Web3 edition |
 
 All editions include the same **17-tool web toolbox**.
 
@@ -21,16 +26,16 @@ All editions include the same **17-tool web toolbox**.
 
 | Chain | Data path |
 |---|---|
-| BTC / LTC / XMR / ZEC | self-hosted full nodes |
-| ETH / TRON / Base / Solana / BSC / Polygon | managed external RPC |
+| BTC / XMR | self-hosted full nodes (BTC 9382 / XMR 9381, uplink-rate-limited) |
+| ETH / TRON / Base / Polygon / BSC / Solana | managed external RPC |
 
 No raw RPC endpoint is published. Every read path is the MCP surface.
 
-## Web3 tool surface (72)
+## Web3 tool surface (61)
 
 - **17 web tools** — search, fetch, screenshot, map, batch, feed, metadata, crawl, extract, act, schema extraction, diff, async crawl and scheduled page monitors
 - **4 status/overview tools** — `list_chains`, `chain_status`, `robotbase_services`, `robotbase_capabilities`
-- **BTC / LTC / XMR / ZEC / ETH / TRON** — chain verification, block/transaction/account reads, fee and mempool state, shielded pools, TRC-20 decoding, risk and settlement checks
+- **BTC / XMR / ETH / TRON** — chain verification, block/transaction/account reads, fee and mempool state, TRC-20 decoding, risk and settlement checks
 - **Base / Polygon / BSC** — `evm_rpc` for allowlisted read-only EVM JSON-RPC
 - **Solana** — `solana_rpc` for allowlisted read-only Solana JSON-RPC
 - **2 market tools** — `prediction_market_odds`, `crypto_trending`
@@ -66,7 +71,7 @@ RB_EDITION=web3 RB_PORT=8090 python3 server_editions.py
 
 It includes all 17 web tools, CyberLibrary, chain tools, TRON tools, generic EVM/Solana RPC tools, the shared free-call gate, x402 and the optional XMR prepaid key path.
 
-`server.py` is the smaller dependency-free reference implementation for BTC/XMR/ZEC. It is intentionally a subset and is kept for local experimentation.
+`server.py` is the smaller dependency-free reference implementation retained for local experimentation; the hosted endpoint is authoritative.
 
 ## Docker
 
@@ -89,9 +94,7 @@ RB_BIND=127.0.0.1
 # self-hosted chain endpoints
 RB_BTC_RPC_URL, RB_BTC_RPC_USER, RB_BTC_RPC_PASS
 RB_ELECTRS_HOST, RB_ELECTRS_PORT
-RB_LTC_RPC_URL
 XMR_HELPER
-ZEC_HELPER, RB_ZEC_BASE
 TRON_NODE, TRON_SOLIDITY
 RB_TRON_HTTP_BASE
 

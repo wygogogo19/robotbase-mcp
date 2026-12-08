@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""RobotBase MCP Server — full hosted multi-edition implementation (ten live chains, 72 Web3 tools).
-
-Environment-driven: no internal addresses, provider keys or secrets are committed.
+"""RobotBase MCP Server — one read-only surface for a six-chain roster.
 
 2026-11-05：LTC 首同步追平并重新纳入 Web3 面，名册扩为六条 live 链：
 BTC/LTC/XMR/ZEC 均由自建节点回答。Base / Solana 的链上数据服务已于
@@ -47,14 +45,14 @@ _EDITION_META = {
                 "RobotBase Content MCP — web research, social hot lists, attention trends and books"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.35.0",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.36.0",
                "title": _EDITION_META[EDITION][2]}
 BTC_ENV = "/etc/btc-dashboard.env"
-ZEC_BASE = "http://127.0.0.1160:8080"
+ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
 
 # 2026-10-14：DOGE / LTC 的基址常量已删除；2026-11-05 LTC 以 9310
-# (127.0.0.1153) 重新接入，只通过 ltc-status 的 token 化只读 RPC 代理访问，
+# (10.210.254.153) 重新接入，只通过 ltc-status 的 token 化只读 RPC 代理访问，
 # 不直接暴露 litecoind 的 9332。.152 仍未被任何服务占用。
 
 _cache, _cache_lock = {}, threading.Lock()
@@ -76,10 +74,10 @@ BTC_ADDR_STEP_HISTORY = 8.0    # 单步上限：交易历史（订阅后 0.6s �
 BTC_ADDR_GATE_WAIT = 5.0       # 排队等锁上限：宁可快速回「忙」，也不要让调用方干等 25s
 BTC_ADDR_CACHE_TTL = 900       # 正常结果缓存（15 分钟）
 BTC_ADDR_CACHE_TTL_BAD = 120   # 降级/超时结果缓存，避免热门地址反复打 electrs
-BTC_ELECTRUM_HOST = "127.0.0.1132"
+BTC_ELECTRUM_HOST = "10.210.254.132"
 BTC_ELECTRUM_PORT = 50001
 LTC_RPC_CFG = os.environ.get("RB_LTC_RPC_CFG", "/opt/mcp/ltc_rpc.json")
-LTC_RPC_URL_DEFAULT = "http://127.0.0.1153:9332"
+LTC_RPC_URL_DEFAULT = "http://10.210.254.153:9332"
 _addr_cache = {}
 _btc_gate = threading.Semaphore(1)   # 同一时刻只允许 1 个地址查询打 electrs（防低效路径洪水压垮索引层）
 
@@ -132,7 +130,7 @@ def cached(key, ttl, fn):
 
 
 def btc_rpc(method, params=None):
-    url = _cfg(BTC_ENV, "BTC_RPC_URL") or "http://127.0.0.1132:8332"
+    url = _cfg(BTC_ENV, "BTC_RPC_URL") or "http://10.210.254.132:8332"
     user, pw = _cfg(BTC_ENV, "BTC_RPC_USER"), _cfg(BTC_ENV, "BTC_RPC_PASS")
     creds = base64.b64encode(f"{user}:{pw}".encode()).decode()
     d = _http_json(url, {"jsonrpc": "1.0", "id": "mcp", "method": method, "params": params or []},
@@ -289,13 +287,13 @@ def truncate(obj, limit=3800):
 # 2026-10-15：TRON 加入 live（名册里 tier=live，chain_status tron 走节点真实字段）。
 # 2026-10-18：Base / Solana 的链上数据服务整体下线（8 个工具移除），名册收敛为五条链。
 # 收款网络（USDC on Base / Solana，x402）与链上数据服务是两件事，前者不受影响。
-CHAINS = ("btc", "ltc", "eth", "xmr", "zec", "tron", "base", "polygon", "bsc", "solana")
-ROSTER_CHAINS = ("btc", "ltc", "eth", "xmr", "zec", "tron", "base", "polygon", "bsc", "solana")
+CHAINS = ("btc", "eth", "xmr", "tron", "base", "polygon", "bsc", "solana")
+ROSTER_CHAINS = ("btc", "eth", "xmr", "tron", "base", "polygon", "bsc", "solana")
 EVM_EXT = ("base", "polygon", "bsc")
 
 
 def _roster():
-    return (cached("nodes", 15, lambda: _http_json(HOME_BASE + "/api/nodes")).get("roster") or [])
+    return (cached("nodes", 60, lambda: _http_json(HOME_BASE + "/api/nodes")).get("roster") or [])
 
 
 def _roster_rows(d):
@@ -333,7 +331,7 @@ def _nums(d, keys):
 
 def t_list_chains():
     """Every chain on the RobotBase roster with its tier and live availability."""
-    d = cached("nodes", 15, lambda: _http_json(HOME_BASE + "/api/nodes"))
+    d = cached("nodes", 60, lambda: _http_json(HOME_BASE + "/api/nodes"))
     nodes = d.get("nodes") or {}
     out = []
     for c in _roster_rows(d):
@@ -357,9 +355,10 @@ def t_list_chains():
         out = [{"chain": c, "tier": "live" if c in CHAINS else "provisioning"}
                for c in ROSTER_CHAINS]
     return {"chains": out, "updated_utc": d.get("updated_utc"),
-            "note": "Ten roster chains are live: BTC/LTC/ETH/XMR/ZEC read from our own nodes; "
-                    "TRON/Base/Polygon/BSC/Solana are served read-only through external RPC. "
-                    "Generic tools: tron_* (TRON), evm_rpc (Base/Polygon/BSC), solana_rpc (Solana)."}
+            "note": "Ten roster chains are live: BTC/LTC/XMR/ZEC are self-hosted; "
+                    "ETH/TRON/Base/Polygon/BSC/Solana are read-only through managed external RPC. "
+                    "There is no local ETH or TRON node. Generic tools: tron_* (TRON), "
+                    "evm_rpc (Base/Polygon/BSC), solana_rpc (Solana)."}
 
 
 def t_capabilities():
@@ -394,20 +393,32 @@ def t_capabilities():
     }
 
 
-EXTERNAL_RPC_KEY2 = os.environ.get("EXTERNAL_RPC_KEY2", "")
+ALCHEMY_KEY2 = os.environ.get("ALCHEMY_KEY2", "")
 _RPC_ENV = {"base": "BASE_RPC", "polygon": "POLYGON_RPC", "bsc": "BSC_RPC", "solana": "SOLANA_RPC"}
 
-def _external_rpc_urls(chain):
-    env = _RPC_ENV.get(chain); url = os.environ.get(env, "").strip() if env else ""
-    urls = [url] if url else []
-    if url and EXTERNAL_RPC_KEY2:
-        # external RPC URL ends with /v2/<key>; swap to key2 as fallback.
-        base = url.rsplit("/", 1)[0]
-        urls.append(base + "/" + EXTERNAL_RPC_KEY2)
+_PUBLIC_RPC_FALLBACKS = {
+    "base": ["https://mainnet.base.org", "https://base-rpc.publicnode.com"],
+    "polygon": ["https://polygon-bor-rpc.publicnode.com"],
+    "bsc": ["https://bsc-rpc.publicnode.com"],
+    "solana": ["https://solana-rpc.publicnode.com"],
+}
+
+
+def _alchemy_urls(chain):
+    env = _RPC_ENV.get(chain); raw = os.environ.get(env, "").strip() if env else ""
+    urls = [u.strip() for u in raw.split(",") if u.strip()]
+    for u in list(urls):
+        if ALCHEMY_KEY2 and "/v2/" in u:
+            cand = u.rsplit("/", 1)[0] + "/" + ALCHEMY_KEY2
+            if cand not in urls:
+                urls.append(cand)
+    for u in _PUBLIC_RPC_FALLBACKS.get(chain, []):
+        if u not in urls:
+            urls.append(u)
     return [u for u in urls if u]
 
-def _external_rpc_call(chain, method, params=None):
-    urls = _external_rpc_urls(chain)
+def _alchemy_rpc(chain, method, params=None):
+    urls = _alchemy_urls(chain)
     if not urls:
         raise RuntimeError(f"{chain} RPC not configured")
     last = None
@@ -439,7 +450,7 @@ def t_evm_rpc(chain, method, params=None):
     if method not in EVM_READ_METHODS:
         return {"error": "method not allowed; read-only whitelist only", "allowed": sorted(EVM_READ_METHODS)}
     try:
-        return {"chain": chain, "method": method, "result": _external_rpc_call(chain, method, params or [])}
+        return {"chain": chain, "method": method, "result": _alchemy_rpc(chain, method, params or [])}
     except Exception as exc:  # noqa: BLE001
         return {"chain": chain, "method": method, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
@@ -447,21 +458,21 @@ def t_solana_rpc(method, params=None):
     if method not in SOLANA_READ_METHODS:
         return {"error": "method not allowed; read-only whitelist only", "allowed": sorted(SOLANA_READ_METHODS)}
     try:
-        return {"chain": "solana", "method": method, "result": _external_rpc_call("solana", method, params or [])}
+        return {"chain": "solana", "method": method, "result": _alchemy_rpc("solana", method, params or [])}
     except Exception as exc:  # noqa: BLE001
         return {"chain": "solana", "method": method, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
 def _external_chain_status(chain):
     if chain in EVM_EXT:
-        n = int(str(_external_rpc_call(chain, "eth_blockNumber", [])), 16)
-        cid = str(_external_rpc_call(chain, "eth_chainId", []))
-        gas = int(str(_external_rpc_call(chain, "eth_gasPrice", [])), 16)
+        n = int(str(_alchemy_rpc(chain, "eth_blockNumber", [])), 16)
+        cid = str(_alchemy_rpc(chain, "eth_chainId", []))
+        gas = int(str(_alchemy_rpc(chain, "eth_gasPrice", [])), 16)
         return {"chain": chain, "ok": True, "synced": True, "height": n, "chain_id": cid,
                 "gas_price_gwei": round(gas / 1e9, 3), "source": "external RPC"}
     if chain == "solana":
-        slot = _external_rpc_call("solana", "getSlot", [])
-        bh = _external_rpc_call("solana", "getBlockHeight", [])
-        ver = _external_rpc_call("solana", "getVersion", []) or {}
+        slot = _alchemy_rpc("solana", "getSlot", [])
+        bh = _alchemy_rpc("solana", "getBlockHeight", [])
+        ver = _alchemy_rpc("solana", "getVersion", []) or {}
         return {"chain": "solana", "ok": True, "synced": True, "height": bh, "slot": slot,
                 "version": ver.get("solana-core") if isinstance(ver, dict) else None,
                 "source": "external RPC"}
@@ -1147,7 +1158,7 @@ def _btc_addr_unsupported(address, err, note):
             "note": note, "elapsed_ms": 0}
 
 
-def electrum_call(method, params, host="127.0.0.1132", port=50001, timeout=10):
+def electrum_call(method, params, host="10.210.254.132", port=50001, timeout=10):
     with socket.create_connection((host, port), timeout=timeout) as s:
         s.settimeout(timeout)
         s.sendall((json.dumps({"id": 1, "method": method, "params": params}) + "\n").encode())
@@ -2110,8 +2121,8 @@ RISK_TOOLS = ("tron_check_address_risk", "tron_verify_usdt_transfer")
 RISK_FREE_PER_DAY = 5
 FREE_CALLS_PER_DAY = int(os.environ.get("RB_FREE_CALLS_PER_DAY", "10"))
 RISK_DB = os.environ.get("RB_RISK_DB", "/opt/mcp/risk_quota.db")
-RISK_API_BASE = os.environ.get("RISK_API_BASE", "http://127.0.0.1:8080/api/v1")
-TRON_HTTP_BASE = os.environ.get("RB_TRON_HTTP_BASE", "http://127.0.0.1:8090")
+GOPLUS_BASE = os.environ.get("RB_GOPLUS_BASE", "https://api.gopluslabs.io/api/v1")
+TRONGRID_BASE = os.environ.get("RB_TRONGRID_BASE", "https://api.trongrid.io")
 USDT_TRC20_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 USDT_DECIMALS = 6
 TRON_FINALITY_BLOCKS = 19          # 波场 SR 共识的不可逆深度（约 57 秒）
@@ -2361,8 +2372,8 @@ def _tron_hex_to_address(h):
     return _b58encode(raw + hashlib.sha256(hashlib.sha256(raw).digest()).digest()[:4])
 
 
-def _risk_api_tron(address):
-    d = _http_json("%s/address_security/%s?chain_id=tron" % (RISK_API_BASE, address), timeout=12)
+def _goplus_tron(address):
+    d = _http_json("%s/address_security/%s?chain_id=tron" % (GOPLUS_BASE, address), timeout=12)
     return d.get("result") or {}
 
 
@@ -2386,7 +2397,7 @@ def t_tron_check_address_risk(address):
            "sources": ["address risk dataset", "external RPC /v1/accounts"]}
     account, flags = {}, {}
     try:
-        d = _http_json("%s/v1/accounts/%s" % (TRON_HTTP_BASE, addr), timeout=12)
+        d = _http_json("%s/v1/accounts/%s" % (TRONGRID_BASE, addr), timeout=12)
         rows = d.get("data") or []
         if rows:
             a = rows[0]
@@ -2414,9 +2425,9 @@ def t_tron_check_address_risk(address):
     except Exception as exc:  # noqa: BLE001
         out["tron_account_error"] = "%s: %s" % (type(exc).__name__, str(exc)[:100])
     try:
-        flags = _risk_api_tron(addr)
+        flags = _goplus_tron(addr)
     except Exception as exc:  # noqa: BLE001
-        out["risk_api_error"] = "%s: %s" % (type(exc).__name__, str(exc)[:100])
+        out["goplus_error"] = "%s: %s" % (type(exc).__name__, str(exc)[:100])
 
     high = [f for f in _TRON_HIGH_FLAGS if str(flags.get(f, "0")) == "1"]
     med = [f for f in _TRON_MED_FLAGS if str(flags.get(f, "0")) == "1"]
@@ -2578,10 +2589,10 @@ def _tron_usdt_parse_local(tx):
     return out
 
 
-def _tron_usdt_parse_external(tx):
+def _tron_usdt_parse_trongrid(tx):
     """回落到 external RPC 解析（窗口外的交易只能走这条路）。返回 None 表示查不到。"""
     try:
-        raw = _http_json("%s/wallet/gettransactionbyid" % TRON_HTTP_BASE, {"value": tx}, timeout=15)
+        raw = _http_json("%s/wallet/gettransactionbyid" % TRONGRID_BASE, {"value": tx}, timeout=15)
     except Exception as exc:  # noqa: BLE001
         return {"_error": "%s: %s" % (type(exc).__name__, str(exc)[:120])}
     if not raw or not raw.get("txID"):
@@ -2646,7 +2657,7 @@ def _tron_usdt_parse_external(tx):
         out["call_kind"] = "unknown"
     info = {}
     try:
-        info = _http_json("%s/wallet/gettransactioninfobyid" % TRON_HTTP_BASE, {"value": tx}, timeout=15) or {}
+        info = _http_json("%s/wallet/gettransactioninfobyid" % TRONGRID_BASE, {"value": tx}, timeout=15) or {}
     except Exception:  # noqa: BLE001
         pass
     block = info.get("blockNumber")
@@ -2660,14 +2671,14 @@ def _tron_usdt_parse_external(tx):
         out["receipt_result"] = receipt
     finalized = False
     try:
-        solidified = _http_json("%s/walletsolidity/gettransactionbyid" % TRON_HTTP_BASE, {"value": tx}, timeout=15)
+        solidified = _http_json("%s/walletsolidity/gettransactionbyid" % TRONGRID_BASE, {"value": tx}, timeout=15)
         finalized = bool(solidified and solidified.get("txID"))
     except Exception:  # noqa: BLE001
         finalized = False
     out["finalized"] = finalized
     if not finalized and block:
         try:
-            nb = _http_json("%s/wallet/getnowblock" % TRON_HTTP_BASE, {}, timeout=12) or {}
+            nb = _http_json("%s/wallet/getnowblock" % TRONGRID_BASE, {}, timeout=12) or {}
             height = ((nb.get("block_header") or {}).get("raw_data") or {}).get("number")
             if height:
                 conf = int(height) - int(block) + 1
@@ -2742,7 +2753,7 @@ def t_tron_verify_usdt_transfer(txid, expected_to=None, expected_amount_usdt=Non
         if not TRON_EXTERNAL:
             out["retention_window"] = _tron_window() or None
     else:
-        tg = _tron_usdt_parse_external(tx)
+        tg = _tron_usdt_parse_trongrid(tx)
         if tg is None:
             return {"txid": tx, "chain": "TRON", "found": False, "verified": False,
                     "reason": ("not found on our own node (outside its ~6 day retention window) nor on "
@@ -2771,11 +2782,11 @@ TOOLS = [    ("list_chains",
      {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_list_chains()),    ("chain_status",
      "Live run-time state of one chain's node. "
      "When to use: is this chain's node synced, healthy or lagging; what is its height, peer count, mempool depth or client version. "
-     "Do not use: fees (that is btc_get_fee_rates); a specific payment (that is btc_get_transaction); ZEC pool distribution (that is zec_get_pool_status). "
+     "Do not use: fees (that is btc_get_fee_rates); a specific payment (that is btc_get_transaction); shielded-pool supply on chains that expose it. "
      "Returns: chain, ok, synced, height, peers, mempool, client, state; a chain that is not live yet returns served=false plus its tier instead of an error.",
      {"type": "object", "properties": {"chain": {"type": "string",
-                                                 "enum": ["btc", "ltc", "eth", "xmr", "zec", "tron"],
-                                                 "description": "Chain id: btc / ltc / eth / xmr / zec / tron"}},
+                                                 "enum": ["btc", "eth", "xmr", "tron", "base", "polygon", "bsc", "solana"],
+                                                 "description": "Chain id: btc / eth / xmr / tron / base / polygon / bsc / solana"}},
       "required": ["chain"], "additionalProperties": False}, lambda a: t_chain_status(a.get("chain"))),    ("robotbase_capabilities",
      "Per-chain capability, retention boundary and fee model. "
      "When to use: before promising that some query is possible, or when a tool refused a query as out of range. "
@@ -2798,7 +2809,7 @@ TOOLS = [    ("list_chains",
       "additionalProperties": False}, lambda a: t_zec_get_recent_blocks(a.get("n", 5))),    ("btc_get_fee_rates",
      "Bitcoin fee rates for confirmation targets, plus the mempool floor. "
      "When to use: pricing a Bitcoin transaction, or deciding when a sweep will confirm cheaply. "
-     "Do not use: to measure backlog depth (that is btc_get_mempool_state). There is no equivalent for Zcash: ZEC fees are protocol-fixed, see robotbase_capabilities. "
+     "Do not use: to measure backlog depth (that is btc_get_mempool_state). Fees are protocol-fixed on some chains; see robotbase_capabilities. "
      "Returns: estimates for 1/2/3/6/12/24-block targets in BTC/kvB, recommended.fast_1_block_sat_vb / medium_3_block_sat_vb / slow_12_block_sat_vb, mempool_min_sat_vb.",
      {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_btc_get_fee_rates()),    ("btc_get_mempool_state",
      "Bitcoin mempool depth, capacity load and a busy/normal verdict. "
@@ -3285,7 +3296,7 @@ TOOLS = [    ("list_chains",
 
 
 # ---- 2026-10-18: CyberLibrary tools bundled into RobotBase MCP (proxied to the 9301 internal bridge) ----
-LIBRARY_INTERNAL = os.environ.get("RB_LIBRARY_INTERNAL", "http://127.0.0.1120/internal/mcp")
+LIBRARY_INTERNAL = os.environ.get("RB_LIBRARY_INTERNAL", "http://10.210.254.120/internal/mcp")
 
 
 _LIB_TTL = {
@@ -3432,6 +3443,13 @@ FETCH_BACKEND = os.environ.get("RB_FETCH_BACKEND", "").strip()
 FETCH_BACKEND_TOKEN = os.environ.get("RB_FETCH_TOKEN", "").strip()
 FETCH_BACKEND_TIMEOUT = _env_float("RB_FETCH_BACKEND_TIMEOUT", 25.0)
 FETCH_LONG_TIMEOUT = _env_float("RB_FETCH_LONG_TIMEOUT", 90.0)
+# 2026-11-26 AnyCrawl（9320，Firecrawl 兼容）作为 web_crawl 优先后端；
+# 失败/空结果自动回退 9319 /crawl。RB_ANYCRAWL_CRAWL=0 可一键关掉。
+ANYCRAWL_URL = os.environ.get("RB_ANYCRAWL_URL", "").strip()
+ANYCRAWL_TOKEN = os.environ.get("RB_ANYCRAWL_TOKEN", "").strip()
+ANYCRAWL_CRAWL = _env_int("RB_ANYCRAWL_CRAWL", 0)
+ANYCRAWL_TIMEOUT = _env_float("RB_ANYCRAWL_TIMEOUT", 75.0)
+ANYCRAWL_MAX_PAGES = _env_int("RB_ANYCRAWL_MAX_PAGES", 20)
 WEB_FREE = _env_int("RB_WEB_FREE", 100)
 WEB_GLOBAL = _env_int("RB_WEB_GLOBAL", 2000)
 TAVILY_DAILY_CREDITS = _env_int("RB_TAVILY_DAILY_CREDITS", 60)
@@ -4428,7 +4446,7 @@ def _searxng_search(query, count, freshness, site, lang):
     url = SEARXNG_URL.rstrip("/") + "/search?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"Accept": "application/json",
                                                "User-Agent": WEB_UA,
-                                               "X-Forwarded-For": "127.0.0.1150"})
+                                               "X-Forwarded-For": "10.210.254.150"})
     with urllib.request.urlopen(req, timeout=SEARXNG_TIMEOUT) as r:
         data = json.loads(r.read(4 * 1024 * 1024).decode(errors="replace") or "{}")
     raw = data.get("results") or []
@@ -4802,6 +4820,72 @@ def _worker_post(path, payload, timeout=None):
     if not isinstance(d, dict):
         raise _WorkerUnavailable("bad_response")
     return d
+
+
+def _anycrawl_request(path, payload=None, timeout=None, method="POST"):
+    """调 9320 AnyCrawl REST（/v1/...）；传输/协议失败抛 _WorkerUnavailable。"""
+    t = float(timeout or 20.0)
+    data = None if payload is None else json.dumps(payload).encode()
+    req = urllib.request.Request(
+        ANYCRAWL_URL.rstrip("/") + path, data=data, method=method,
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer " + ANYCRAWL_TOKEN})
+    try:
+        with urllib.request.urlopen(req, timeout=t) as r:
+            raw = r.read(8 * 1024 * 1024)
+        d = json.loads(raw or b"{}")
+    except urllib.error.HTTPError as exc:
+        try:
+            body = exc.read(2000).decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            body = ""
+        raise _WorkerUnavailable("anycrawl_http_%s: %s" % (exc.code, body[:120]))
+    except Exception as exc:  # noqa: BLE001
+        raise _WorkerUnavailable("anycrawl_%s: %s" % (type(exc).__name__, str(exc)[:120]))
+    if not isinstance(d, dict):
+        raise _WorkerUnavailable("anycrawl_bad_response")
+    return d
+
+
+def _anycrawl_crawl(u, dep, mp, mc):
+    """AnyCrawl crawl（异步 job 轮询）→ 9319 /crawl 同形结果；失败抛 _WorkerUnavailable。"""
+    limit = max(1, min(ANYCRAWL_MAX_PAGES, int(mp)))
+    payload = {"url": u, "limit": limit, "engine": "cheerio",
+               "formats": ["markdown"], "strategy": "same-hostname",
+               "max_depth": max(1, min(3, int(dep)))}
+    d = _anycrawl_request("/v1/crawl", payload)
+    jid = str((d.get("data") or {}).get("job_id") or d.get("job_id") or "").strip()
+    if not jid:
+        raise _WorkerUnavailable("anycrawl_no_job_id")
+    deadline = time.time() + float(ANYCRAWL_TIMEOUT)
+    st = {}
+    while time.time() < deadline:
+        remain = max(3.0, deadline - time.time())
+        st = _anycrawl_request("/v1/crawl/" + jid, timeout=min(15.0, remain), method="GET")
+        status = str(st.get("status") or "").lower()
+        if status in ("completed", "failed"):
+            break
+        time.sleep(1.2)
+    status = str(st.get("status") or "").lower()
+    if status != "completed":
+        raise _WorkerUnavailable("anycrawl_crawl_%s" % (status or "timeout"))
+    items = st.get("data") or []
+    pages = []
+    for it in items[:limit]:
+        if not isinstance(it, dict):
+            continue
+        content = str(it.get("markdown") or it.get("content") or "")[:mc]
+        if not content.strip():
+            continue
+        page_url = str(it.get("url") or u)
+        pages.append({"url": page_url, "final_url": page_url,
+                      "title": str(it.get("title") or ""), "status": 200,
+                      "chars": len(content), "content": content,
+                      "engine": "anycrawl", "cached": False, "backend": "anycrawl"})
+    if not pages:
+        raise _WorkerUnavailable("anycrawl_empty")
+    return {"ok": True, "url": u, "final_url": u, "count": len(pages),
+            "pages": pages, "backend": "anycrawl"}
 
 
 def _provider_allowed(name):
@@ -5528,6 +5612,15 @@ def t_web_crawl(url=None, depth=2, max_pages=20, max_chars=1000):
     if cached is not None:
         out = dict(cached); out["cached"] = True; out["took_ms"] = 0
         return out
+    if ANYCRAWL_CRAWL and ANYCRAWL_URL and ANYCRAWL_TOKEN:
+        try:
+            d = _anycrawl_crawl(u, dep, mp, mc)
+            d["cached"] = False
+            d["took_ms"] = int((time.time() - started) * 1000)
+            _web_cache_put("crawl", cache_key, d)
+            return d
+        except _WorkerUnavailable:
+            pass  # 回退 9319 /crawl
     if not FETCH_BACKEND:
         return {"url": _url_domain(u), "error": "backend_unavailable",
                 "message": "crawl backend is not configured", "_no_charge": True}
@@ -6635,9 +6728,9 @@ def t_web_metadata(url=None):
 _WEB_SEARCH_DESC = (
     "Search the live web and get ranked results with title, URL, snippet and published date. "
     "When to use: an agent needs current facts, news or links that are not on chain - 'what is "
-    "the BTC fee market saying today', 'recent Zcash governance proposals', 'find the docs page "
+    "the BTC fee market saying today', 'recent TRON governance proposals', 'find the docs page "
     "for X'. Use it before web_fetch, then fetch the one URL that looks authoritative. "
-    "Do not use: for on-chain facts (use the BTC/LTC/XMR/ZEC tools) or for content inside a "
+    "Do not use: for on-chain facts (use the BTC/XMR/ETH/TRON/Base/Polygon/BSC/Solana tools) or for content inside a "
     "CyberLibrary book (use cyberlibrary_fulltext_search). "
     "Provider: self-hosted SearXNG (Bing/Baidu/360/Sogou/Yandex/Marginalia) first, then Serper, "
     "Tavily and cn.bing RSS as automatic fallbacks. "
@@ -7046,9 +7139,9 @@ def _trend_http_text(url, timeout=15, headers=None):
         return _trend_read_body(r)
 
 
-_TREND_PROXY = os.environ.get("RB_TREND_PROXY", "http://127.0.0.1101:18084").strip()
+_TREND_PROXY = os.environ.get("RB_TREND_PROXY", "http://10.210.254.101:18084").strip()
 # 2026-11-02: 香港 VPS 第二兜底出口（9109:18086 CONNECT 桥 → 100.125.132.24:1080 SOCKS5）
-_TREND_PROXY_HK = os.environ.get("RB_TREND_PROXY_HK", "http://127.0.0.1101:18086").strip()
+_TREND_PROXY_HK = os.environ.get("RB_TREND_PROXY_HK", "http://10.210.254.101:18086").strip()
 
 
 def _trend_proxy_via(proxy, url, timeout=25):
@@ -7564,7 +7657,7 @@ TREND_TOOL_SPECS = [
     ("crypto_trending",
      "Crypto attention and market context: CoinGecko trending coins, top markets, DeFi TVL and Fear & Greed. "
      "When to use: what is trending in crypto, which tokens are moving, risk appetite, TVL leaders. "
-     "Do not use: for on-chain settlement verification (use btc/ltc/xmr/zec tools) or price charts. "
+     "Do not use: for on-chain settlement verification (use btc/xmr/eth/tron tools) or price charts. "
      "Returns: {trending[], top_markets[], fear_greed, defi_tvl_top[], errors}.",
      {"type": "object", "properties": {
          "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
@@ -7627,7 +7720,7 @@ TOOLS.append(("solana_rpc",
 
 _OVERVIEW_TOOLS = {"list_chains", "chain_status", "robotbase_services",
                    "robotbase_capabilities"}
-_CHAIN_PREFIXES = ("btc_", "ltc_", "eth_", "tron_", "xmr_", "zec_")
+_CHAIN_PREFIXES = ("btc_", "eth_", "tron_", "xmr_")
 _TREND_BY_EDITION = {
     "web3": {"prediction_market_odds", "crypto_trending"},
     "dev": {"dev_trending"},
@@ -7637,6 +7730,11 @@ _TREND_BY_EDITION = {
 
 def _edition_keep(name):
     """Edition catalog filter: web tools are the common lead magnet in all three."""
+    if name.startswith(("ltc_", "zec_")):
+        return False
+    if name == "broadcast_raw_transaction":
+        # Compliance: never advertise a write/broadcast tool on the public read-only surface.
+        return EDITION == "web3" and os.environ.get("RB_ENABLE_BROADCAST", "0") == "1"
     if name in WEB_ALL_TOOLS:
         return True
     if name.startswith("cyberlibrary_"):
@@ -7788,8 +7886,7 @@ DISPLAY_GROUPS = [
         "web_monitor_set", "web_monitor_list", "web_monitor_delete",
     ]),
     ("② Trends & market intelligence", [
-        "prediction_market_odds", "crypto_trending", "dev_trending",
-        "social_hot", "attention_trend",
+        "prediction_market_odds", "crypto_trending",
     ]),
     ("③ Overview & chain status", [
         "list_chains", "chain_status", "robotbase_services", "robotbase_capabilities",
@@ -7797,27 +7894,30 @@ DISPLAY_GROUPS = [
     ("④ Bitcoin (BTC) — settlement verification & fees", [
         "btc_get_mempool_state", "btc_get_fee_rates", "btc_get_transaction",
         "btc_get_block", "btc_get_address", "btc_get_network_stats",
-        "broadcast_raw_transaction",
     ]),
-    ("⑤ Litecoin (LTC) — settlement, fees and mempool", [
-        "ltc_get_fee_rates", "ltc_get_mempool_state", "ltc_get_transaction",
-        "ltc_get_block", "ltc_get_network_stats",
-    ]),
-    ("⑥ Ethereum (ETH) — settlement, fees and contract reads (external RPC)", [
+    ("⑤ Ethereum (ETH) — settlement, fees and contract reads (external RPC)", [
         "eth_get_block", "eth_read_contract", "eth_get_logs", "eth_get_transaction",
         "eth_get_account", "eth_get_fee_rates",
     ]),
-    ("⑦ Monero (XMR) — node, fee, transaction and payment proof", [
+    ("⑥ Monero (XMR) — node, fee, transaction and payment proof", [
         "xmr_get_recent_blocks", "xmr_get_block", "xmr_get_node_status",
         "xmr_get_fee_rates", "xmr_get_mempool_state", "xmr_get_transaction",
         "xmr_get_network_stats", "xmr_verify_payment", "xmr_get_output_distribution",
         "xmr_merchant_report", "xmr_wallet_balance", "xmr_mining_profitability",
     ]),
-    ("⑧ Zcash (ZEC) — shielded pools & settlement", [
-        "zec_get_recent_blocks", "zec_get_pool_status", "zec_get_transaction",
-        "zec_get_treestate", "zec_get_network_stats",
+    ("⑦ TRON (TRX) — settlement, TRC-20 and risk", [
+        "tron_get_node_status", "tron_get_current_block", "tron_get_block",
+        "tron_get_transaction", "tron_get_account", "tron_read_contract",
+        "tron_get_contract", "tron_get_chain_economics", "tron_list_witnesses",
+        "tron_list_proposals", "tron_check_address_risk", "tron_verify_usdt_transfer",
     ]),
-    ("⑨ CyberLibrary — metered book corpus", [
+    ("⑧ EVM chains (Base / Polygon / BSC) — JSON-RPC reads", [
+        "evm_rpc",
+    ]),
+    ("⑨ Solana — JSON-RPC reads", [
+        "solana_rpc",
+    ]),
+    ("⑩ CyberLibrary — metered book corpus", [
         "cyberlibrary_book_meta", "cyberlibrary_fulltext_search",
         "cyberlibrary_search_books", "cyberlibrary_search_passages",
         "cyberlibrary_semantic_search", "cyberlibrary_rag_context",
@@ -8116,7 +8216,7 @@ def _edition_instructions():
               "carries its own _metering block.")
     if EDITION == "web3":
         return ("RobotBase Web3 is the on-chain verification, risk and market-intelligence surface "
-                "for Web3 agents: 72 read-only tools across ten live chains. BTC/LTC/XMR/ZEC are self-hosted; "
+                "for Web3 agents: 71 read-only tools across ten live chains. BTC/LTC/XMR/ZEC are self-hosted; "
                 "ETH/TRON/Base/Solana/BSC/Polygon are read through managed external RPC. "
                 "TRON has 12 dedicated tron_* tools; Base/Polygon/BSC use evm_rpc; Solana uses solana_rpc. "
                 "All 17 web tools, prediction_market_odds and crypto_trending are included." + common)
@@ -8235,7 +8335,7 @@ def handle(msg):
 DOC_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RobotBase MCP · search the web, read any page, verify on-chain payments, pay per call</title>
-<meta name="description" content="One MCP endpoint for agents to search the web, read any page, verify on-chain payments, and pay per call — no API keys. __TOOL_COUNT__ read-only tools: four live chains (Bitcoin, Litecoin, Monero, Zcash), a public-domain CyberLibrary, and web search/fetch. Metered over x402 in USDC; no accounts, no subscriptions, no public RPC, no custody.">
+<meta name="description" content="One MCP endpoint for agents: search the web, read pages, verify on-chain payments. __TOOL_COUNT__ read-only tools across 10 live chains (BTC/LTC/XMR/ZEC self-hosted; ETH/TRON/Base/Polygon/BSC/Solana via external RPC). First 10 calls/day/IP free; then x402 USDC on Base or Solana or an optional XMR prepaid key.">
 <style>
 :root{--bg:#070a0f;--panel:#0f141c;--line:#1f2733;--text:#e8eef6;--muted:#8b98a9;--brand:#ff7a2f;--brand2:#ffc46b}
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
@@ -8270,8 +8370,8 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 </script>
 </head><body><div class="wrap">
 <h1>RobotBase MCP Server</h1>
-<div class="tag">MCP · web search + fetch · BTC / LTC / ETH / XMR / ZEC live · on-chain verification · pay per call · no API keys</div>
-<div class="sub">One MCP endpoint for agents to search the web, read any page, verify on-chain payments, and pay per call - no API keys. It bundles __TOOL_COUNT__ read-only tools across ten live chains: BTC / LTC / XMR / ZEC self-hosted, plus ETH / TRON / Base / Solana / BSC / Polygon through managed external RPC; the CyberLibrary public-domain book corpus; and seventeen generic web tools for search, fetch, screenshot, mapping, feeds, metadata, crawling, extraction, diffing and scheduled monitors. Every tool is read-only: none sign, trade, move funds or hold keys, and RobotBase operates no mining pool. Metered tools settle in USDC on Base or Solana from the caller's own wallet over x402 - there is no API key, no account and no subscription of any kind. RobotBase publishes no RPC endpoint of any kind: this MCP surface is the only read path.</div>
+<div class="tag">MCP · 8 live chains · 2 self-hosted + 6 external RPC · web search + fetch · pay per call</div>
+<div class="sub">One MCP endpoint for agents to search the web, read any page, verify on-chain payments. x402 needs no API key; an optional XMR prepaid key is available at /credits. It bundles __TOOL_COUNT__ read-only tools across ten live chains: BTC / LTC / XMR / ZEC self-hosted, plus ETH / TRON / Base / Solana / BSC / Polygon through managed external RPC; the CyberLibrary public-domain book corpus; and seventeen generic web tools for search, fetch, screenshot, mapping, feeds, metadata, crawling, extraction, diffing and scheduled monitors. Every tool is read-only: none sign, trade, move funds or hold keys, and RobotBase operates no mining pool. Metered tools settle in USDC on Base or Solana from the caller's own wallet over x402 - there is no API key, no account and no subscription of any kind. RobotBase publishes no RPC endpoint of any kind: this MCP surface is the only read path.</div>
 
 <div class="card">
   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
@@ -8311,18 +8411,21 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
                                             │ Cloudflare Tunnel
                                             ▼
                       gateway (/mcp reverse proxy) ──► MCP tool service
-                        ├── BTC   full node RPC + electrs (address/tx index)
-                        ├── LTC   Litecoin Core full node (txindex; no address index)
-                        ├── ETH   external RPC (external RPC; no local node)
-                        ├── XMR   monerod full node
-                        ├── ZEC   Zebra full node (incl. value-pool / shielded supply)
+                        ├── BTC        full node RPC + electrs (address/tx index)
+                        ├── ETH        external RPC (Alchemy/Ankr, no local node)
+                        ├── XMR        monerod full node
+                        ├── TRON       external RPC (TronGrid, no local node)
+                        ├── Base       external RPC (Alchemy + publicnode fallback)
+                        ├── Polygon    external RPC (Alchemy + publicnode fallback)
+                        ├── BSC        external RPC (Alchemy + publicnode fallback)
+                        ├── Solana     external RPC (Alchemy + publicnode fallback)
                         └── gateway service aggregation (status pages / dashboards)</pre></div>
 
 <h2>Rate limits and privacy</h2>
 <div class="card"><div class="grid">
 <div><div class="muted">Verification tools</div><div><b>Free</b> - no key, no signup</div></div>
-<div><div class="muted">Metered tools (library + web)</div><div><b>5 free/day per IP</b> for library; <b>100 web calls/day per IP shared by all eleven web tools</b> for web, then credits by x402 (retrieval 1-2, get_chunks 2, verify_quote 3, search_passages 5, semantic_search 8, search 6, rag_context 10, full-text 5, web_search 1, web_fetch 1)</div></div>
-<div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet - <b>no API key, no subscription</b>. Payment rail only: RobotBase serves no Base/Solana chain data.</div></div>
+<div><div class="muted">Metered tools (library + web)</div><div><b>10 free calls/day/IP</b> shared by every tool and edition; no separate library or web bucket. Past the shared pool, credits by x402 (retrieval 1-2, get_chunks 2, verify_quote 3, search_passages 5, semantic_search 8, search 6, rag_context 10, full-text 5, web_search 1, web_fetch 1)</div></div>
+<div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet - <b>no API key, no subscription</b>. Payment rail for x402; Base/Solana on-chain data is served read-only via managed external RPC.</div></div>
 <div><div class="muted">Anonymous</div><div><b>120 req/min/IP</b></div></div>
 <div><div class="muted">Privacy</div><div>Audit keeps only the first 16 chars of the IP SHA256 — <b>query arguments are never logged</b></div></div>
 <div><div class="muted">Data</div><div>Read-only on-chain data; no trading, signing or custody</div></div>
@@ -8364,7 +8467,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
   <li><code>web_feed</code> / <code>web_metadata</code> / <code>web_extract</code> - RSS/Atom items, Open Graph/JSON-LD metadata, tables + JSON-LD as structured data</li>
   <li><code>web_crawl</code> / <code>web_act</code> - same-host crawl (depth 1-2, ≤20 pages), and real-browser click/type/scroll with optional XHR capture</li>
   </ul>
-  <p class="muted" style="margin-bottom:0">Independent free allowance: <b>100 web calls per
+  <p class="muted" style="margin-bottom:0">Shared free pool: <b>10 calls/day/IP across all tools
   day per IP</b> (the same shared pool as every other tool), then <b>1 credit per web_search</b> and
   <b>1 credit per web_fetch</b>. A cached search still counts as one call against the free allowance;
   a paid cache hit does not spend a credit. All fetching is SSRF-guarded: private, loopback,
@@ -8373,24 +8476,26 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 
 <h2 id="pricing">Pricing</h2>
 <div class="card"><div class="grid">
-<div><div class="muted">Verification tools (44)</div><div><b>$0</b> — free forever, no key, no signup</div></div>
-<div><div class="muted">Metered: risk (2) + CyberLibrary (16) + Web (14)</div><div><b>10 free calls/day per IP</b> for library, <b>100 web calls/day per IP shared by all web tools</b> for web, then credits: retrieval 1-2, rag_context 10, semantic_search 8, cyberlibrary_search 6, full-text 5, web_search 1, web_fetch 1, web_screenshot 2, web_map 1, web_fetch_batch 1/URL, web_feed 1, web_metadata 1, web_crawl 3, web_crawl_async 3, web_extract 1, web_extract_schema 1, web_diff 1, web_act 3, web_monitor_set 1 (web_monitor_list/web_monitor_delete free)</div></div>
+<div><div class="muted">Free tier</div><div><b>10 calls/day/IP</b> shared by every tool and edition; catalog/overview tools stay free</div></div>
+<div><div class="muted">Metered: risk (2) + CyberLibrary (16) + Web (14)</div><div><b>10 free calls/day/IP shared by every tool and edition</b>; there is no separate web/library bucket. Past the shared pool, credits: retrieval 1-2, rag_context 10, semantic_search 8, cyberlibrary_search 6, full-text 5, web_search 1, web_fetch 1, web_screenshot 2, web_map 1, web_fetch_batch 1/URL, web_feed 1, web_metadata 1, web_crawl 3, web_crawl_async 3, web_extract 1, web_extract_schema 1, web_diff 1, web_act 3, web_monitor_set 1 (web_monitor_list/web_monitor_delete free)</div></div>
 <div><div class="muted">How you pay</div><div><b>x402</b> — USDC on Base, paid by the caller's own wallet</div></div>
 <div><div class="muted">Credit packs</div><div><b>10 credits / 0.10 USDC</b> · <b>100 credits / 1.00 USDC</b> — live terms in <code>accepts[]</code></div></div>
 </div>
-<p class="muted" style="margin-bottom:0"><b>No API keys are issued by robotbase.cc</b> — no key,
+<p class="muted" style="margin-bottom:0"><b>x402 needs no account or API key</b> — no key,
 no account, no subscription. Payment is per call, bought in prepaid credit packs; the authoritative
 pack sizes, assets and receiving addresses are the live ones in <code>structuredContent.accepts[]</code>
 of any 402 answer. Nothing is metered by surprise: every metered-tool answer carries its own
 <code>_metering</code> block with the allowance and the reset time (00:00 Asia/Shanghai).
-<b>Payment settles in USDC on Base or Solana via x402; RobotBase does not serve Base or Solana chain data.</b></p>
+<b>Payment settles in USDC on Base or Solana via x402; RobotBase serves Base and Solana on-chain data read-only via managed external RPC.</b></p>
 </div>
 
 <h2>Example prompts</h2>
 <div class="card"><ul style="margin:0;padding-left:20px">
 <li>"What is the cheapest BTC fee right now?" → <code>btc_get_fee_rates</code></li>
 <li>"Did this txid actually confirm, and in which block?" → <code>btc_get_transaction</code></li>
-<li>"How much ZEC is in the Zcash shielded pools?" → <code>zec_get_pool_status</code></li>
+<li>"Is this TRON USDT transfer final?" → <code>tron_verify_usdt_transfer</code></li>
+<li>"What is the current Base block number?" → <code>evm_rpc</code> with chain=base</li>
+<li>"What slot is Solana at?" → <code>solana_rpc</code> getSlot</li>
 <li>"Is the Monero node synced, and how deep is its txpool?" → <code>xmr_get_node_status</code></li>
 <li>"What is the BTC fee market saying today?" → <code>web_search</code>, then <code>web_fetch</code> on the best result</li>
 <li>"Turn this article URL into clean markdown" → <code>web_fetch</code></li>
@@ -8482,7 +8587,7 @@ def server_card():
         },
         "protocolVersion": PROTOCOL_VERSION,
         "capabilities": {"tools": {"listChanged": False}},
-        "auth": {"type": "none", "optional": "x402 (USDC) for metered tools; no API keys are issued"},
+        "auth": {"type": "none", "optional": "x402 (USDC) for metered tools; optional XMR prepaid key at /credits; no account required for x402"},
         "rateLimits": {"anonymous": "120/min per IP",
                        "web_tools": "20/min per IP (separate from the 120/min overall limit)",
                        "note": "no keyed tier exists"},
@@ -8493,21 +8598,21 @@ def server_card():
                  "web-search", "web-fetch", "search", "fetch", "web-crawling", "screenshot", "sitemap", "web-map", "batch-fetch", "rss", "feed", "metadata", "ocr", "crawl", "structured-data", "browser-automation"],
         "pricing": {"verification_tools": "free",
                     "metered_tools": ("CyberLibrary library (16) + web (17): %d free calls/day "
-                                      "per IP for library, 100 web calls/day per IP shared by all web tools for "
+                                      "per IP, shared by every tool and edition; no separate web bucket for "
                                       "web, then credits - retrieval 1-2, full-text 5, "
                                       "web_search 1, web_fetch 1, web_screenshot 2, web_map 1, "
                                       "web_fetch_batch 1 per URL, web_feed 1, web_metadata 1, "
                                       "web_crawl 3, web_extract 1, web_act 3, cyberlibrary_search 6" % RISK_FREE_PER_DAY),
                     "credits": {"10 credits": "0.10 USDC", "100 credits": "1.00 USDC"},
                     "payment": "x402 (HTTP 402) in USDC on Base or Solana; credit packs 10 calls / 0.10 USDC and 100 calls / 1.00 USDC",
-                    "api_key": "not offered", "subscription": "not offered",
+                    "api_key": "not required for x402; optional XMR prepaid key at /credits", "subscription": "not offered",
                     "top_up": TOPUP_URL},
         "tools": [{"name": n, "description": desc[n]} for n, _d, _s, _f in _ordered_tools()],
     }
 
 
 # ============================================================ 2026-09-27 三链扩展（BTC/XMR/ZEC）
-XMR_HELPER = os.environ.get("XMR_HELPER", "http://127.0.0.1129:18085/rpc")
+XMR_HELPER = os.environ.get("XMR_HELPER", "http://10.210.254.129:18085/rpc")
 XMR_ATOMIC = 1e12                     # 1 XMR = 10^12 原子单位
 XMR_FEE_PRIORITY_NAMES = ("default", "slow", "normal", "fast", "fastest")
 
@@ -9267,7 +9372,7 @@ def t_xmr_verify_payment(txid, address, tx_key=None, signature=None, message=Non
 
 
 # ============================================================ 2026-10-16 TRON 节点工具面
-# 数据全部来自我们自己的 java-tron GreatVoyage-v4.8.2.3（127.0.0.1157:8090）。
+# 数据全部来自我们自己的 java-tron GreatVoyage-v4.8.2.3（10.210.254.157:8090）。
 #
 # ⚠️ 能力边界：这是一个 external RPC，java-tron 的「历史查询 API」被整块关闭 ——
 #    getblockbynum / getblockbyid / gettransactionbyid / gettransactioninfobyid /
@@ -9280,10 +9385,10 @@ def t_xmr_verify_payment(txid, address, tx_key=None, signature=None, message=Non
 #
 # 真正可用（逐条实测）：当前块、账户与资源、合约元数据、**合约只读调用**、
 # 链上经济参数、SR 列表、节点自身状态。
-TRON_NODE = os.environ.get("TRON_NODE", "http://127.0.0.1:8090")
-TRON_SOLIDITY = os.environ.get("TRON_SOLIDITY", "http://127.0.0.1:8091")
+TRON_NODE = os.environ.get("TRON_NODE", "https://api.trongrid.io")
+TRON_SOLIDITY = os.environ.get("TRON_SOLIDITY", "https://api.trongrid.io")
 TRON_EXTERNAL = os.environ.get("TRON_EXTERNAL", "1").strip() not in ("0", "false", "False")
-TRON_FALLBACK = os.environ.get("TRON_FALLBACK", "").strip()
+TRON_FALLBACK = os.environ.get("TRON_FALLBACK", "https://api.trongrid.io").strip()
 TRON_USDT_HEX = "41a614f803b6fd780986a42c78ec9c7f77e6ded13c"
 TRON_SUN = 1_000_000
 TRON_ZERO_ADDR = "410000000000000000000000000000000000000000"
@@ -9841,8 +9946,8 @@ def _eth_rpc_list(name, default):
     return [u.strip() for u in raw.split(",") if u.strip()]
 
 
-ETH_EXECS = _eth_rpc_list("ETH_EXEC_RPC", "http://127.0.0.1122:8545")
-ETH_CONS = _eth_rpc_list("ETH_CONS_RPC", "http://127.0.0.1122:5052")[0]
+ETH_EXECS = _eth_rpc_list("ETH_EXEC_RPC", "http://10.210.254.122:8545")
+ETH_CONS = _eth_rpc_list("ETH_CONS_RPC", "http://10.210.254.122:5052")[0]
 ETH_WEI = 10 ** 18
 ERC20_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 # 常见代币的 decimals 兜底（查不到 decimals() 时用）；未命中就如实标注未知
@@ -10134,7 +10239,7 @@ def t_eth_read_contract(contract, function, argument=None, argument2=None,
 
 # ============================================================ 2026-10-16 ZEC 交易核验
 # Zebra 的 RPC 开了 cookie 认证且 cookie 每次重启都变，所以经 9308 上的只读 helper 取数。
-ZEC_HELPER = os.environ.get("ZEC_HELPER", "http://127.0.0.1160:8093/rpc")
+ZEC_HELPER = os.environ.get("ZEC_HELPER", "http://10.210.254.160:8093/rpc")
 
 
 def _zec(method, params=None, timeout=25):
@@ -10893,8 +10998,8 @@ def _llms_text():
              "",
              "Endpoint: %s/mcp" % base,
              "Tools: %d" % len(TOOLS),
-             "Transport: MCP Streamable HTTP (2025-06-18), stateless, no API key, no account.",
-             "Metering: free daily allowance per IP per edition; beyond that x402 USDC credits.",
+             "Transport: MCP Streamable HTTP (2025-06-18), stateless; x402 needs no API key or account, optional XMR prepaid key at /credits.",
+             "Metering: one shared 10 free calls/day/IP across every tool and edition; beyond that x402 USDC on Base or Solana, or an optional XMR prepaid key.",
              "",
              "## Tools", ""]
     for name, desc, *_ in TOOLS:
@@ -10923,32 +11028,38 @@ _EDITION_BASE = {
 def _edition_card_desc():
     web = "All 17 web tools are included (search, fetch, screenshot, map, batch, feed, metadata, crawl, extract, act, schema extraction, diff, async crawl, scheduled monitors)."
     if EDITION == "web3":
-        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: BTC/LTC/XMR/ZEC "
-                "verification from self-hosted nodes, plus prediction_market_odds and "
-                "crypto_trending for market context. " + web + " No API keys; x402 USDC for metered calls.")
+        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: 8 live chains "
+                "(BTC/XMR self-hosted; ETH/TRON/Base/Polygon/BSC/Solana via managed external RPC), "
+                "plus prediction_market_odds and crypto_trending. " + web + " First %d calls/day/IP are free across all tools; "
+                "after that x402 USDC on Base or Solana, or an optional XMR prepaid key." % FREE_CALLS_PER_DAY)
     if EDITION == "dev":
         return ("RobotBase Dev is a read-only MCP endpoint for coding agents: dev_trending across "
                 "GitHub, Hugging Face, npm, PyPI and Hacker News, plus web search/fetch/crawl/extract "
-                "and URL monitoring for docs and package pages. " + web + " No API keys; x402 USDC.")
+                "and URL monitoring for docs and package pages. " + web + " First %d calls/day/IP are free across all tools; "
+                "after that x402 USDC or an optional XMR prepaid key." % FREE_CALLS_PER_DAY)
     return ("RobotBase Content is a read-only MCP endpoint for content, SEO and marketing agents: "
             "social_hot (Baidu/Toutiao/Bilibili/HN), attention_trend (Google Trends RSS, Wikipedia "
             "pageviews, Google Ngrams), 16 CyberLibrary public-domain book tools, and the full web "
-            "toolbox. " + web + " No API keys; x402 USDC.")
+            "toolbox. " + web + " First %d calls/day/IP are free across all tools; after that x402 USDC "
+            "or an optional XMR prepaid key." % FREE_CALLS_PER_DAY)
 
 
 def server_card():
     base = _EDITION_BASE[EDITION]
     n = len(TOOLS)
     pricing = {
-        "free_web_calls_per_day": WEB_FREE,
-        "free_web_scope": "per IP, per edition",
-        "metered": "1-3 credits per call after the free allowance; x402 USDC on Base or Solana",
-        "library_free_calls_per_day": RISK_FREE_PER_DAY if EDITION == "content" else None,
-        "api_key": "not offered", "subscription": "not offered",
+        "free_calls_per_day": FREE_CALLS_PER_DAY,
+        "free_scope": "per IP, shared by every tool and every edition",
+        "free_web_calls_per_day": FREE_CALLS_PER_DAY,
+        "free_web_scope": "same shared pool; there is no separate web bucket",
+        "risk_library_free_calls_per_day": FREE_CALLS_PER_DAY,
+        "metered": "past the shared %d/day: 1-10 credits per call; x402 USDC on Base or Solana, or an optional XMR prepaid key" % FREE_CALLS_PER_DAY,
+        "api_key": "none for x402; optional XMR prepaid key at /credits",
+        "subscription": "not offered",
     }
     tags = ["mcp-server", "read-only", "web-search", "web-fetch", "x402", "ai-agents"]
     if EDITION == "web3":
-        tags += ["bitcoin", "litecoin", "ethereum", "monero", "zcash", "onchain", "verification",
+        tags += ["bitcoin", "ethereum", "monero", "onchain", "verification",
                  "prediction-markets", "crypto"]
     elif EDITION == "dev":
         tags += ["github", "huggingface", "npm", "pypi", "hackernews", "developer-tools"]
@@ -10966,7 +11077,7 @@ def server_card():
                       "credits": base + "/mcp/credits?payer=<address>"},
         "protocolVersion": PROTOCOL_VERSION,
         "capabilities": {"tools": {"listChanged": False}},
-        "auth": {"type": "none", "optional": "x402 (USDC) for metered tools; no API keys are issued"},
+        "auth": {"type": "none", "optional": "x402 (USDC) for metered tools; optional XMR prepaid key at /credits; no account required for x402"},
         "rateLimits": {"anonymous": "120/min per IP",
                        "web_tools": "20/min per IP (shared by all web tools in this edition)",
                        "note": "no keyed tier exists"},

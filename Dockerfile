@@ -1,4 +1,4 @@
-# Full hosted multi-edition MCP server (Web3 72 tools / Dev 18 / Content 35).
+# Full hosted multi-edition MCP server (Web3 61 tools / Dev 18 / Content 35).
 # All chain and provider endpoints are environment-driven; no secrets are baked in.
 FROM python:3.12-slim
 

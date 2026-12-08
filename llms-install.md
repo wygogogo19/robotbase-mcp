@@ -1,7 +1,7 @@
 # Installing RobotBase MCP (for AI agents / Cline / Codex / Claude Code / Cursor)
 
 RobotBase is one remote MCP endpoint: live web search + fetch, on-chain verification and
-verification on four self-hosted chains, and 80k+ public-domain books. No API key, no account, no
+verification on 8 live chains (BTC/XMR self-hosted; ETH/TRON/Base/Polygon/BSC/Solana via managed external RPC), and 80k+ public-domain books. No API key, no account, no
 local process or container is required for the hosted endpoint.
 
 ## Endpoint
@@ -39,7 +39,7 @@ claude mcp add --transport http robotbase https://robotbase.cc/mcp
   `web_feed`, `web_metadata`, `web_crawl`, `web_extract`, `web_act`, `web_extract_schema`, `web_diff`, `web_crawl_async`, `web_crawl_job`, `web_monitor_set`, `web_monitor_list`, `web_monitor_delete`.
 - 29 free verification/raw-broadcast tools across Bitcoin, Litecoin, Monero and Zcash
   (`btc_get_fee_rates`, `ltc_get_fee_rates`, `xmr_verify_payment`, `zec_get_pool_status`, ...).
-  The hosted Web3 edition has 52 tools; this repository ships a 27-tool BTC/XMR/ZEC reference subset.
+  The hosted Web3 edition has 61 tools across 8 live chains; this repository ships the full hosted implementation (`server_editions.py`) plus a legacy dependency-free reference subset (`server.py`).
 - 16 CyberLibrary book tools (hosted editions only; catalog, TOC, chapter, Markdown, citations,
   title search, full-text search, RAG context).
 
