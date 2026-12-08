@@ -1,7 +1,7 @@
 {
  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
  "name": "io.github.wygogogo19/robotbase-web3",
- "description": "Agent MCP: 61 tools — 8 live chains (BTC/XMR self-hosted; ETH/TRON/Base/Polygon/BSC/Solana external RPC), prediction & crypto trends, 17 web tools.",
+ "description": "Agent MCP: 61 tools — 8 live chains, prediction & crypto trends, 17 web tools.",
  "version": "0.36.0",
  "repository": {
   "url": "https://github.com/wygogogo19/robotbase-mcp",
