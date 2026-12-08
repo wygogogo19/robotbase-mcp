@@ -48,11 +48,11 @@ jobs:
           **search → read → verify → pay.** Hosted endpoint: https://robotbase.cc/mcp
 
           - **Web tools** — `web_search` (self-hosted SearXNG primary; Serper/Tavily/cn.bing RSS fallbacks), `web_fetch` (robots.txt + SSRF-guarded), plus screenshot, map, batch, feed, metadata, crawl, extract, act, schema extraction, diff, async crawl and scheduled change monitors.
-          - **8 live chains** — BTC and XMR self-hosted (uplink-rate-limited); ETH, TRON, Base, Polygon, BSC and Solana read-only through managed external RPC.
-          - **Verification & risk** — settlement checks, fees/mempool, TRC-20 decoding and TRON address risk.
+          - **7 live chains** — BTC and XMR self-hosted (uplink-rate-limited); ETH, Base, Polygon, BSC and Solana read-only through managed external RPC.
+          - **Verification & risk** — settlement checks, fees/mempool.
           - **Trends** — prediction-market odds and crypto market context.
 
-          Hosted Web3 surface: **61 tools** (45 free + 16 metered: 14 web + 2 TRON risk).
+          Hosted Web3 surface: **49 tools** (35 free + 14 metered web tools).
           Shared **10 free calls/day/IP** across all tools and editions; past that x402 USDC on Base or Solana, or an optional XMR prepaid key.
           No API keys, no accounts, no custody. No broadcast/write tool is exposed.
 
@@ -60,5 +60,5 @@ jobs:
           EOF
           )
           gh release create "$TAG" \
-            --title "$TAG — search, read, verify, pay (61 hosted tools)" \
+            --title "$TAG — search, read, verify, pay (49 hosted tools)" \
             --notes "$NOTES"

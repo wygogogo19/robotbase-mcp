@@ -45,7 +45,7 @@ _EDITION_META = {
                 "RobotBase Content MCP — web research, social hot lists, attention trends and books"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.36.0",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.37.0",
                "title": _EDITION_META[EDITION][2]}
 BTC_ENV = "/etc/btc-dashboard.env"
 ZEC_BASE = "http://10.210.254.160:8080"
@@ -287,8 +287,8 @@ def truncate(obj, limit=3800):
 # 2026-10-15：TRON 加入 live（名册里 tier=live，chain_status tron 走节点真实字段）。
 # 2026-10-18：Base / Solana 的链上数据服务整体下线（8 个工具移除），名册收敛为五条链。
 # 收款网络（USDC on Base / Solana，x402）与链上数据服务是两件事，前者不受影响。
-CHAINS = ("btc", "eth", "xmr", "tron", "base", "polygon", "bsc", "solana")
-ROSTER_CHAINS = ("btc", "eth", "xmr", "tron", "base", "polygon", "bsc", "solana")
+CHAINS = ("btc", "eth", "xmr", "base", "polygon", "bsc", "solana")
+ROSTER_CHAINS = ("btc", "eth", "xmr", "base", "polygon", "bsc", "solana")
 EVM_EXT = ("base", "polygon", "bsc")
 
 
@@ -348,17 +348,13 @@ def t_list_chains():
         if _c not in known:
             out.append({"chain": _c, "tier": "live", "ok": None, "synced": None,
                         "height": None, "state": "status via /api/nodes"})
-    if "tron" not in known:
-        out.append({"chain": "tron", "tier": "live", "ok": None, "synced": None,
-                    "height": None, "state": "status via /api/nodes"})
     if not out:                                  # 网关不可达时退回静态名册
         out = [{"chain": c, "tier": "live" if c in CHAINS else "provisioning"}
                for c in ROSTER_CHAINS]
     return {"chains": out, "updated_utc": d.get("updated_utc"),
-            "note": "Ten roster chains are live: BTC/LTC/XMR/ZEC are self-hosted; "
-                    "ETH/TRON/Base/Polygon/BSC/Solana are read-only through managed external RPC. "
-                    "There is no local ETH or TRON node. Generic tools: tron_* (TRON), "
-                    "evm_rpc (Base/Polygon/BSC), solana_rpc (Solana)."}
+            "note": "Seven roster chains are live: BTC/XMR are self-hosted; "
+                    "ETH/Base/Polygon/BSC/Solana are read-only through managed external RPC. "
+                    "Generic tools: evm_rpc (Base/Polygon/BSC), solana_rpc (Solana)."}
 
 
 def t_capabilities():
@@ -369,15 +365,6 @@ def t_capabilities():
         rows.append({"chain": c.get("id"), "tier": c.get("tier"), "name": c.get("name"),
                      "client": c.get("client"), "state": c.get("state"),
                      "capability": c.get("spec")})
-    tron_cap = {"chain": "tron", "tier": "live", "name": "TRON",
-                "client": "external RPC", "state": "external RPC",
-                "capability": "full chain reads via external RPC; no local node"}
-    found = False
-    for r in rows:
-        if r.get("chain") == "tron":
-            r.update(tron_cap); found = True
-    if not found:
-        rows.append(tron_cap)
     for _c in EVM_EXT + ("solana",):
         if _c not in [r.get("chain") for r in rows]:
             rows.append({"chain": _c, "tier": "live", "name": _c.upper(),
@@ -2117,7 +2104,7 @@ def t_zec_block_attribution_intel(blocks=200):
 # 用户指令：P1 主打「高价值风控工具 + 轻量聚合」，不做通用 RPC 转发。
 # 数据源一律是公开聚合接口（risk dataset + external RPC），只读、不接触私钥、不托管资金。
 # 计费：每个 IP 每天 5 次免费；超出后走 x402（USDC）。2026-10-16 起不再发放 API key。
-RISK_TOOLS = ("tron_check_address_risk", "tron_verify_usdt_transfer")
+RISK_TOOLS = ()
 RISK_FREE_PER_DAY = 5
 FREE_CALLS_PER_DAY = int(os.environ.get("RB_FREE_CALLS_PER_DAY", "10"))
 RISK_DB = os.environ.get("RB_RISK_DB", "/opt/mcp/risk_quota.db")
@@ -7730,7 +7717,7 @@ _TREND_BY_EDITION = {
 
 def _edition_keep(name):
     """Edition catalog filter: web tools are the common lead magnet in all three."""
-    if name.startswith(("ltc_", "zec_")):
+    if name.startswith(("ltc_", "zec_", "tron_")):
         return False
     if name == "broadcast_raw_transaction":
         # Compliance: never advertise a write/broadcast tool on the public read-only surface.
@@ -7905,19 +7892,13 @@ DISPLAY_GROUPS = [
         "xmr_get_network_stats", "xmr_verify_payment", "xmr_get_output_distribution",
         "xmr_merchant_report", "xmr_wallet_balance", "xmr_mining_profitability",
     ]),
-    ("⑦ TRON (TRX) — settlement, TRC-20 and risk", [
-        "tron_get_node_status", "tron_get_current_block", "tron_get_block",
-        "tron_get_transaction", "tron_get_account", "tron_read_contract",
-        "tron_get_contract", "tron_get_chain_economics", "tron_list_witnesses",
-        "tron_list_proposals", "tron_check_address_risk", "tron_verify_usdt_transfer",
-    ]),
-    ("⑧ EVM chains (Base / Polygon / BSC) — JSON-RPC reads", [
+    ("⑦ EVM chains (Base / Polygon / BSC) — JSON-RPC reads", [
         "evm_rpc",
     ]),
-    ("⑨ Solana — JSON-RPC reads", [
+    ("⑧ Solana — JSON-RPC reads", [
         "solana_rpc",
     ]),
-    ("⑩ CyberLibrary — metered book corpus", [
+    ("⑨ CyberLibrary — metered book corpus", [
         "cyberlibrary_book_meta", "cyberlibrary_fulltext_search",
         "cyberlibrary_search_books", "cyberlibrary_search_passages",
         "cyberlibrary_semantic_search", "cyberlibrary_rag_context",
@@ -8370,7 +8351,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 </script>
 </head><body><div class="wrap">
 <h1>RobotBase MCP Server</h1>
-<div class="tag">MCP · 8 live chains · 2 self-hosted + 6 external RPC · web search + fetch · pay per call</div>
+<div class="tag">MCP · 7 live chains · 2 self-hosted + 6 external RPC · web search + fetch · pay per call</div>
 <div class="sub">One MCP endpoint for agents to search the web, read any page, verify on-chain payments. x402 needs no API key; an optional XMR prepaid key is available at /credits. It bundles __TOOL_COUNT__ read-only tools across ten live chains: BTC / LTC / XMR / ZEC self-hosted, plus ETH / TRON / Base / Solana / BSC / Polygon through managed external RPC; the CyberLibrary public-domain book corpus; and seventeen generic web tools for search, fetch, screenshot, mapping, feeds, metadata, crawling, extraction, diffing and scheduled monitors. Every tool is read-only: none sign, trade, move funds or hold keys, and RobotBase operates no mining pool. Metered tools settle in USDC on Base or Solana from the caller's own wallet over x402 - there is no API key, no account and no subscription of any kind. RobotBase publishes no RPC endpoint of any kind: this MCP surface is the only read path.</div>
 
 <div class="card">
@@ -11028,8 +11009,8 @@ _EDITION_BASE = {
 def _edition_card_desc():
     web = "All 17 web tools are included (search, fetch, screenshot, map, batch, feed, metadata, crawl, extract, act, schema extraction, diff, async crawl, scheduled monitors)."
     if EDITION == "web3":
-        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: 8 live chains "
-                "(BTC/XMR self-hosted; ETH/TRON/Base/Polygon/BSC/Solana via managed external RPC), "
+        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: 7 live chains "
+                "(BTC/XMR self-hosted; ETH/Base/Polygon/BSC/Solana via managed external RPC), "
                 "plus prediction_market_odds and crypto_trending. " + web + " First %d calls/day/IP are free across all tools; "
                 "after that x402 USDC on Base or Solana, or an optional XMR prepaid key." % FREE_CALLS_PER_DAY)
     if EDITION == "dev":

@@ -1,8 +1,8 @@
 {
  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
  "name": "io.github.wygogogo19/robotbase-mcp",
- "description": "Agent MCP: 61 tools — 8 live chains, prediction & crypto trends, 17 web tools.",
- "version": "0.36.0",
+ "description": "Agent MCP: 49 tools — 7 live chains, prediction & crypto trends, 17 web tools.",
+ "version": "0.37.0",
  "repository": {
   "url": "https://github.com/wygogogo19/robotbase-mcp",
   "source": "github",

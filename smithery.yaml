@@ -6,13 +6,13 @@ name: robotbase-mcp
 displayName: RobotBase MCP Server
 description: >-
   One MCP endpoint for agents: search the live web, read public pages as clean Markdown, and
-  verify on-chain data across 8 live chains (BTC/XMR self-hosted; ETH/TRON/Base/
-  Polygon/BSC/Solana via managed external RPC). 61 hosted read-only tools: chain verification,
+  verify on-chain data across 7 live chains (BTC/XMR self-hosted; ETH/Base/
+  Polygon/BSC/Solana via managed external RPC). 49 hosted read-only tools: chain verification,
   16 CyberLibrary public-domain book tools and the 17-tool web layer. First 10 calls/day/IP are
   free across every tool and edition; after that x402 USDC on Base or Solana, or an optional
   XMR prepaid key. No write/broadcast tool is exposed. This repo is the dependency-free
   reference implementation (subset); the hosted endpoint is authoritative.
-version: 0.36.0
+version: 0.37.0
 license: MIT
 homepage: https://robotbase.cc/mcp
 repository: https://github.com/wygogogo19/robotbase-mcp
