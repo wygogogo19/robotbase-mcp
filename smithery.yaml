@@ -10,7 +10,7 @@ description: >-
   plus Web3 (14 tools across 5 live chains via managed external RPC; 0 self-hosted), Content
   (18 tools, 80,354 public-domain books) and Dev (1 tool). Shared 10 free calls/day/IP; after
   that x402 USDC on Base or Solana. No API key, no custody, read-only.
-version: 0.40.0
+version: 0.40.1
 license: MIT
 homepage: https://tg.robotbase.cc/mcp
 repository: https://github.com/wygogogo19/robotbase-mcp

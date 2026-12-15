@@ -1,6 +1,6 @@
 # RobotBase MCP — Exclusive Telegram Intelligence + Web3, Content & Dev
 
-> **Status 2026-12-15 — v0.40.0.**
+> **Status 2026-12-15 — v0.40.1.**
 > **Most MCP servers only wrap web search or generic RPCs — RobotBase gives your AI agent real-time Telegram intelligence nobody else has:** **9.6M+ indexed public Telegram posts & 160K+ channels/groups/bots** via [`https://tg.robotbase.cc/mcp`](https://tg.robotbase.cc/mcp), paired with **Web3** (14 tools, 5 live chains via external RPC, 0 self-hosted), **Content** (18 tools, 80,354 public-domain books) and **Dev** (1 tool).
 
 ---
@@ -154,6 +154,7 @@ See `examples/env.example` for a local reference setup.
 - `io.github.wygogogo19/robotbase-dev` — Dev
 
 ## Changelog
+- **2026-12-15 — v0.40.1**: published the updated TG-first flagship descriptions across all 5 MCP Registry manifests and GitHub Release.
 - **2026-12-15 — v0.40.0**: repositioned **Telegram Intelligence** (`https://tg.robotbase.cc/mcp`, 9.6M+ public messages / 160K+ channels) as RobotBase's flagship differentiator across the site, `/try` interactive runner, new `/guides/telegram-intelligence-mcp`, `README.md`, `smithery.yaml`, `llms.txt`, and all 5 MCP Registry manifests.
 - **2026-12-15 — v0.39.1**: updated Telegram Intelligence corpus metrics to **9.6M+ indexed messages / 160K+ channels** (`tg_tools.py`, `server_editions.py`, docs), switched its public site links to `https://qusou.app`, restored the 7 `tg_*` entries in `x402-resources.json`, and synced all 5 MCP Registry manifests.
 - **2026-12-15 — v0.39.0**: retired 17 auxiliary tools and their backend services. The surface is now focused on Telegram intelligence, chain reads, market data and the book corpus: **TG 7 / Web3 14 / Content 18 / Dev 1**.
