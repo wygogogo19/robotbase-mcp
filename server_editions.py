@@ -54,10 +54,10 @@ _EDITION_META = {
     "content": ("robotbase-mcp-content", 8093,
                 "RobotBase Content MCP — social hot lists, attention trends and books"),
     "tg": ("robotbase-mcp-tg", 8094,
-           "RobotBase Telegram Intelligence MCP — live search, trends, channel dossiers and scam check across 9.6M+ public Telegram messages"),
+           "RobotBase Telegram Intelligence MCP — exclusive live search, trends, channel dossiers and scam check across 9.6M+ public Telegram messages & 160K+ channels"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.39.1",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.40.0",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"

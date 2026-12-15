@@ -1,6 +1,6 @@
 # RobotBase MCP Server
 
-> **Status 2026-12-15 — v0.39.1.** Hosted Web3 serves **14 read-only tools across 5 live chains**
+> **Status 2026-12-15 — v0.40.0.** Hosted Web3 serves **14 read-only tools across 5 live chains**
 > (ETH / Base / Polygon / BSC / Solana via managed external RPC, **0 self-hosted**), alongside
 > Dev (**1** tool), Content (**18** tools) and Telegram Intelligence (**7** tools).
 > `server_editions.py` + `tg_tools.py` are the full hosted multi-edition implementation.
@@ -8,6 +8,7 @@
 > endpoint, still contains retired chains and retired tool groups, and must not be used in production.
 
 ## Changelog
+- **2026-12-15 — v0.40.0**: refined the Telegram Intelligence edition title (exclusive live search, 9.6M+ messages & 160K+ channels); no tool, count or pricing changes (Web3 14 / Dev 1 / Content 18 / TG 7).
 - **2026-12-15 — v0.39.1**: updated Telegram Intelligence corpus metrics to **9.6M+ indexed messages / 160K+ channels** (`tg_tools.py`, `server_editions.py`, docs), switched its public site links to `https://qusou.app`, restored the 7 `tg_*` entries in `x402-resources.json`, and synced all 5 MCP Registry manifests.
 - **2026-12-15 — v0.39.0**: retired 17 auxiliary tools and their backend services. The surface is now focused on chain reads, market data, Telegram intelligence and the book corpus: **Web3 14 / Dev 1 / Content 18 / TG 7**. The shared 10-call free pool and x402 settlement are unchanged.
 - **2026-12-15 — v0.38.1**: added the fourth hosted MCP edition **Telegram Intelligence** (`https://tg.robotbase.cc/mcp`, 7 `tg_*` tools) via `tg_tools.py`, added `RB_PUBLIC_MCP_URL` support to `x402_pay.py`, and added `io.github.wygogogo19/robotbase-tg` to the MCP Registry manifests.
