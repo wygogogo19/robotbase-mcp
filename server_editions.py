@@ -30,11 +30,16 @@ try:
 except Exception:            # noqa: BLE001
     verify_ledger = None
 
+try:
+    import tg_tools
+except Exception:            # noqa: BLE001
+    tg_tools = None
+
 PROTOCOL_VERSION = "2025-06-18"
 # 2026-10-23: one codebase, three editions. RB_EDITION decides which tool groups
 # are exposed; PORT defaults are distinct so three systemd units can run side by side.
 EDITION = (os.environ.get("RB_EDITION") or "web3").strip().lower()
-if EDITION not in ("web3", "dev", "content"):
+if EDITION not in ("web3", "dev", "content", "tg"):
     EDITION = "web3"
 _EDITION_META = {
     "web3": ("robotbase-mcp-web3", 8091,
@@ -43,9 +48,11 @@ _EDITION_META = {
             "RobotBase Dev MCP — developer ecosystem trends plus web search and docs tooling"),
     "content": ("robotbase-mcp-content", 8093,
                 "RobotBase Content MCP — web research, social hot lists, attention trends and books"),
+    "tg": ("robotbase-mcp-tg", 8094,
+           "RobotBase Telegram Intelligence MCP — live search, trends, channel dossiers and scam check across 8.4M+ public Telegram messages"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.38.0",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.38.1",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
@@ -6917,9 +6924,12 @@ TREND_TOOL_SPECS = [
 ]
 
 TOOLS.extend(TREND_TOOL_SPECS)
+TG_TOOLS = tg_tools.TG_TOOLS if tg_tools is not None else ()
+if tg_tools is not None:
+    TOOLS.extend(tg_tools.TG_TOOL_SPECS)
 WEB_ALL_TOOLS = WEB_TOOLS + ("web_crawl_job", "web_monitor_list", "web_monitor_delete")
 WEB_QUOTA_TOOLS = WEB_TOOLS + TREND_TOOLS
-METERED_TOOLS = RISK_TOOLS + WEB_QUOTA_TOOLS + ("evm_rpc", "solana_rpc")
+METERED_TOOLS = RISK_TOOLS + WEB_QUOTA_TOOLS + TG_TOOLS + ("evm_rpc", "solana_rpc")
 
 TOOLS.append(("evm_rpc",
     "Read-only JSON-RPC to Base / Polygon / BSC through external RPC. Use for block, transaction, receipt, balance, code and eth_call reads. Method whitelist only.",
@@ -6944,6 +6954,7 @@ _TREND_BY_EDITION = {
     "web3": {"prediction_market_odds", "crypto_trending"},
     "dev": {"dev_trending"},
     "content": {"social_hot", "attention_trend"},
+    "tg": set(),
 }
 
 
@@ -6956,6 +6967,8 @@ def _edition_keep(name):
         return EDITION == "web3" and os.environ.get("RB_ENABLE_BROADCAST", "0") == "1"
     if name in WEB_ALL_TOOLS:
         return True
+    if name.startswith("tg_"):
+        return EDITION == "tg"
     if name.startswith("cyberlibrary_"):
         return EDITION == "content"
     if name in _TREND_BY_EDITION[EDITION]:
@@ -6983,6 +6996,8 @@ def _tool_points(name, args):
 
 def _metered_precheck(name, args):
     """计量工具的本地格式校验：失败不进门禁、不扣额度。web 工具先复用风控/图书校验。"""
+    if name in TG_TOOLS and tg_tools is not None:
+        return tg_tools.tg_precheck(name, args)
     if name in WEB_TOOLS:
         a = args or {}
         if name == "web_search":
@@ -7085,7 +7100,7 @@ def _schema_normalize(sch):
 
 def _tool_meta(name, sch):
     open_world = (name.startswith("web_") or name.startswith("cyberlibrary_")
-                  or name in RISK_TOOLS)
+                  or name.startswith("tg_") or name in RISK_TOOLS)
     return {
         "title": name.replace("_", " ").title(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False,
@@ -7130,12 +7145,18 @@ DISPLAY_GROUPS = [
         "cyberlibrary_language_shard", "cyberlibrary_service_info",
         "cyberlibrary_search",
     ]),
+    ("⑧ Telegram Intelligence — search, trends, dossiers and scam check", [
+        "tg_search_messages", "tg_search_channels", "tg_trends",
+        "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
+    ]),
 ]
 _DISPLAY_RANK = {n: i for i, n in enumerate(n for _g, names in DISPLAY_GROUPS for n in names)}
 
 
 def _ordered_tools():
-    """TOOLS in public display order; unknown/new tools go last (stable)."""
+    """TOOLS in public display order; tg edition prioritizes tg_* tools first."""
+    if EDITION == "tg":
+        return sorted(TOOLS, key=lambda t: (0 if t[0].startswith("tg_") else 1, _DISPLAY_RANK.get(t[0], 10 ** 9)))
     return sorted(TOOLS, key=lambda t: _DISPLAY_RANK.get(t[0], 10 ** 9))
 
 
@@ -7225,6 +7246,10 @@ def call_tool(name, args):
             # allowance applies to metered/data tools only.
             if n in _OVERVIEW_TOOLS:
                 return fn(args or {})
+            if n in TG_TOOLS and tg_tools is not None:
+                pre = _metered_precheck(name, args or {})
+                if pre is not None:
+                    return pre
             _free_ok, _free_used, _free_limit = _free_call_gate(True)
             if _free_ok:
                 return fn(args or {})
@@ -7397,6 +7422,10 @@ def _edition_instructions():
                 "ETH/Base/Polygon/BSC/Solana are read through managed external RPC (0 self-hosted). "
                 "ETH has 6 dedicated eth_* tools; Base/Polygon/BSC use evm_rpc; Solana uses solana_rpc. "
                 "All 17 web tools, prediction_market_odds and crypto_trending are included." % n + common)
+    if EDITION == "tg":
+        return ("RobotBase Telegram Intelligence is the x402-native MCP surface over 153K+ public "
+                "Telegram channels/groups and 8.4M+ indexed messages: tg_search_messages, tg_search_channels, "
+                "tg_trends, tg_channel_dossier, tg_scam_check, tg_daily_brief and tg_corpus_stats, plus all 17 web tools." + common)
     if EDITION == "dev":
         return ("RobotBase Dev is the developer-ecosystem surface for coding agents: "
                 "dev_trending (GitHub / Hugging Face / npm / PyPI / Hacker News), plus all 17 web "
@@ -7686,7 +7715,7 @@ function toast(){var el=document.getElementById("t")||Object.assign(document.bod
 
 
 def docs_html():
-    groups = DISPLAY_GROUPS
+    groups = (DISPLAY_GROUPS[-1:] + DISPLAY_GROUPS[:-1]) if EDITION == "tg" else DISPLAY_GROUPS
     desc = {n: d for n, d, _s, _f in TOOLS}
     rows = ""
     for gname, names in groups:
@@ -9263,6 +9292,7 @@ _EDITION_BASE = {
     "web3": "https://web3.robotbase.cc",
     "dev": "https://dev.robotbase.cc",
     "content": "https://content.robotbase.cc",
+    "tg": "https://tg.robotbase.cc",
 }
 
 
@@ -9272,6 +9302,11 @@ def _edition_card_desc():
         return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: 5 live chains "
                 "(ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted), "
                 "plus prediction_market_odds and crypto_trending. " + web + " First %d calls/day/IP are free across all tools; "
+                "after that x402 USDC on Base or Solana." % FREE_CALLS_PER_DAY)
+    if EDITION == "tg":
+        return ("RobotBase TG is a read-only MCP endpoint for Telegram intelligence: live message & channel "
+                "search across 8.4M+ indexed posts and 153K+ entities, daily mention velocity trends (tg_trends), "
+                "channel due-diligence dossiers, scam/impersonation checks, and daily curated briefs. " + web + " First %d calls/day/IP are free across all tools; "
                 "after that x402 USDC on Base or Solana." % FREE_CALLS_PER_DAY)
     if EDITION == "dev":
         return ("RobotBase Dev is a read-only MCP endpoint for coding agents: dev_trending across "
@@ -9303,6 +9338,8 @@ def server_card():
                  "prediction-markets", "crypto"]
     elif EDITION == "dev":
         tags += ["github", "huggingface", "npm", "pypi", "hackernews", "developer-tools"]
+    elif EDITION == "tg":
+        tags += ["telegram", "osint", "trends", "channel-analytics", "scam-check", "social-intelligence"]
     else:
         tags += ["social-media", "content-marketing", "seo", "google-trends", "wikipedia",
                  "books", "public-domain"]
