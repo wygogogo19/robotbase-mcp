@@ -2235,8 +2235,8 @@ TOOLS = [    ("list_chains",
      "Do not use: for a transaction (eth_get_transaction) or for fees across blocks (eth_get_fee_rates). "
      "Returns: found, number, hash, parent_hash, timestamp, age_s, tx_count, gas_used, gas_limit, gas_used_pct, "
      "base_fee_gwei, miner, size_bytes. "
-     "Boundary: block bodies are retained from 15,500,000 (2022-09-14) only; older heights return a pruned-history "
-     "error, not an empty block.",
+     "Boundary: served via managed external RPC; a miss means the block was not returned by upstream RPC, "
+     "not proof of non-existence.",
      {"type": "object", "properties": {
         "height": {"description": "Block number (integer or hex), or a tag like latest / finalized / safe"},
         "block_hash": {"type": "string", "description": "0x + 64 hex block hash; takes precedence"}},
@@ -2246,14 +2246,14 @@ TOOLS = [    ("list_chains",
      "with ERC-20 Transfer logs decoded (token, from, to, amount). "
      "When to use: find transfers or contract events in a window - 'who moved this token in the last N "
      "blocks', or watch a contract's activity without an indexer. "
-     "Do not use: for a single transaction (eth_get_transaction) or to scan huge ranges (max 1000 blocks per "
-     "call, results truncated with a flag). "
+     "Do not use: for a single transaction (eth_get_transaction) or to scan huge ranges (max 50 blocks per "
+     "call; wide ranges auto-narrow to the latest 5 blocks if upstream RPC rejects them, and results truncate with a flag). "
      "Returns: filter, matched, returned, truncated, logs[] with block_number, tx_hash, address, topics, data "
      "and a decoded block for ERC-20 Transfers. "
-     "Boundary: logs are read from receipts, which exist only for a rolling window (~6 days today, 1.4-8.3 days as "
-     "the 50k-block static-file shard advances); older ranges are refused.",
+     "Boundary: served via managed external RPC (default 5-block window, max 50 blocks per call; "
+     "high-volume contracts may be auto-narrowed to the latest 5 blocks).",
      {"type": "object", "properties": {
-        "from_block": {"description": "Integer or hex or tag; defaults to 50 blocks back"},
+        "from_block": {"description": "Integer or hex or tag; defaults to 4 blocks back (5-block window)"},
         "to_block": {"description": "Integer or hex or tag; defaults to latest"},
         "address": {"type": "string", "description": "Optional contract address filter"},
         "topic0": {"type": "string", "description": "Optional event signature hash filter"},
@@ -2297,8 +2297,8 @@ TOOLS = [    ("list_chains",
      "Do not use: for fee estimation (eth_get_fee_rates) . "
      "Returns: found, status, block_number, from, to, value_eth, gas_used, fee_eth, confirmations, finalized, "
      "erc20_transfers[]. A miss is reported as absent from *our* upstream RPC only - never as proof of non-existence. "
-     "Boundary: the transaction-hash index starts at block 26,170,371 (2026-10-12, only widens) while receipts cover "
-     "a rolling ~6 days, so a miss on an older transaction means outside our window, not non-existent.",
+     "Boundary: served via managed external RPC; pending or very old transactions may occasionally miss "
+     "depending on upstream provider indexing.",
      {"type": "object", "properties": {"txid": {"type": "string", "description": "0x + 64 hex transaction hash"}},
       "required": ["txid"], "additionalProperties": False}, lambda a: t_eth_transaction(a.get("txid"))),
     ("eth_get_fee_rates",
@@ -2929,7 +2929,7 @@ def _social_hot_impl(platform="all", limit=10):
             errors.append({"source": name, "error": str(exc)[:160]})
     # stable cross-source order: keep source order, then truncate
     return {"platform": platform, "count": min(len(items), limit), "items": items[:limit],
-            "errors": errors, "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.localtime())}
+            "errors": errors, "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.gmtime(time.time() + 8 * 3600))}
 
 
 # ---------------------------------------------------------------- dev_trending
@@ -3006,7 +3006,7 @@ def _dev_trending_impl(ecosystem="all", query=None, limit=10):
         except Exception as exc:  # noqa: BLE001
             errors.append({"source": name, "error": str(exc)[:160]})
     return {"ecosystem": eco, "query": query or "", "items": items[:limit * max(1, len(picked))],
-            "errors": errors, "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.localtime())}
+            "errors": errors, "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.gmtime(time.time() + 8 * 3600))}
 
 
 # ------------------------------------------------------------- crypto_trending
@@ -3063,7 +3063,7 @@ def _crypto_trending_impl(limit=10, query=None):
                                 "token_symbol": x.get("tokenSymbol")} for x in rows]
     except Exception as exc:  # noqa: BLE001
         out["errors"].append({"source": "defillama", "error": str(exc)[:160]})
-    out["fetched_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.localtime())
+    out["fetched_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.gmtime(time.time() + 8 * 3600))
     return out
 
 
@@ -3139,7 +3139,7 @@ def _prediction_market_odds_impl(query=None, limit=5):
         except Exception as exc:  # noqa: BLE001
             out["errors"].append({"source": "manifold", "error": str(exc)[:160]})
     out["count"] = len(out["markets"])
-    out["fetched_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.localtime())
+    out["fetched_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.gmtime(time.time() + 8 * 3600))
     return out
 
 
@@ -3207,7 +3207,7 @@ def _attention_trend_impl(query=None, geo="US", limit=10, include="all"):
                 out["ngram"] = {"query": q, "timeseries": row.get("timeseries")}
             except Exception as exc:  # noqa: BLE001
                 out["errors"].append({"source": "google_ngram", "error": str(exc)[:160]})
-    out["fetched_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.localtime())
+    out["fetched_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.gmtime(time.time() + 8 * 3600))
     return out
 
 
@@ -4598,14 +4598,9 @@ def t_eth_transaction(txid):
     rc = _eth("eth_getTransactionReceipt", [t])
     if not tx and not rc:
         return {"found": False, "txid": t,
-                "reason": "not present in our node's retained window",
-                "retention": {"tx_hash_index_from_block": 26170371,
-                              "tx_hash_index_note": "boundary of 2026-10-12; only widens over time",
-                              "receipts": "rolling ~44k blocks (~6 days; 1.4-8.3 days as the 50k-block shard rolls)",
-                              "block_bodies_from": 15500000},
-                "important": ("Our Reth node is pruned, so a miss is not proof the transaction does not exist: "
-                              "hash lookups start at block 26,170,371 (2026-10-12) and receipts cover roughly the "
-                              "last 6 days. Cross-check an indexer before telling anyone a payment did not arrive.")}
+                "reason": "not returned by upstream external ETH RPC",
+                "important": ("A miss means the transaction was not returned by our upstream external RPC "
+                              "(e.g., pending, dropped, or unindexed), not proof of non-existence.")}
     h = _eth_int((tx or {}).get("blockNumber"))
     out = {"found": True, "txid": t, "block_number": h,
            "from": (tx or {}).get("from"), "to": (tx or {}).get("to"),
@@ -4881,7 +4876,7 @@ def t_zec_transaction(txid):
 
 
 def t_eth_get_logs(from_block=None, to_block=None, address=None, topic0=None, limit=50):
-    """按区块范围 / 合约地址 / 事件签名拉以太坊日志（eth_getLogs）。默认只扫最近 100 块。"""
+    """按区块范围 / 合约地址 / 事件签名拉以太坊日志（eth_getLogs）。默认最近 5 块，上限 50 块。"""
     def to_hex(v, latest):
         if v is None:
             return "latest" if latest else None
@@ -4893,13 +4888,15 @@ def t_eth_get_logs(from_block=None, to_block=None, address=None, topic0=None, li
     except (TypeError, ValueError):
         n = 50
     latest = _eth_int(_eth("eth_getBlockByNumber", ["latest", False]).get("number"))
-    fb = to_hex(from_block, False) or hex(max(0, latest - 50))
+    fb = to_hex(from_block, False) or hex(max(0, latest - 4))
     tb = to_hex(to_block, True) or "latest"
+    fb_n = None
+    tb_n = None
     try:
-        fb_n = _eth_int(fb) if fb.startswith("0x") else latest - 50
-        tb_n = _eth_int(tb) if tb.startswith("0x") else latest
-        if tb_n - fb_n > 1000:
-            return {"error": "block range too wide (max 1000 blocks per call)",
+        fb_n = _eth_int(fb) if fb.startswith("0x") else (latest if fb == "latest" else latest - 4)
+        tb_n = _eth_int(tb) if tb.startswith("0x") else (latest if tb == "latest" else None)
+        if fb_n is not None and tb_n is not None and tb_n - fb_n > 50:
+            return {"error": "block range too wide (max 50 blocks per call)",
                     "from_block": fb, "to_block": tb}
     except Exception:  # noqa: BLE001
         pass
@@ -4913,10 +4910,9 @@ def t_eth_get_logs(from_block=None, to_block=None, address=None, topic0=None, li
         f["topics"] = [t]
     retried = False
     try:
-        logs = _eth("eth_getLogs", [f], timeout=25) or []
+        logs = _eth("eth_getLogs", [f], timeout=15) or []
     except Exception as exc:  # noqa: BLE001
         msg = str(exc)
-        # Reth 会在结果数超限时给出建议区间，直接按它重试一次，而不是把错误抛给调用方
         m = re.search(r"range (\d+)-(\d+)", msg)
         if "exceeds max results" in msg and m:
             f = {"fromBlock": hex(int(m.group(1))), "toBlock": hex(int(m.group(2)))}
@@ -4925,7 +4921,19 @@ def t_eth_get_logs(from_block=None, to_block=None, address=None, topic0=None, li
             if topic0:
                 f["topics"] = ["0x" + topic0.lstrip("0x")]
             try:
-                logs = _eth("eth_getLogs", [f], timeout=25) or []
+                logs = _eth("eth_getLogs", [f], timeout=15) or []
+                retried = True
+            except Exception as exc2:  # noqa: BLE001
+                return {"error": str(exc2)[:160], "filter": f}
+        elif (tb_n or latest) is not None and (fb_n is None or ((tb_n or latest) - fb_n) > 4):
+            end_n = tb_n if tb_n is not None else latest
+            f = {"fromBlock": hex(max(0, end_n - 4)), "toBlock": hex(end_n)}
+            if address:
+                f["address"] = address
+            if topic0:
+                f["topics"] = ["0x" + topic0.lstrip("0x")]
+            try:
+                logs = _eth("eth_getLogs", [f], timeout=15) or []
                 retried = True
             except Exception as exc2:  # noqa: BLE001
                 return {"error": str(exc2)[:160], "filter": f}
@@ -4968,8 +4976,7 @@ def t_eth_get_block(height=None, block_hash=None):
         asked = {"block": tag}
     if not b:
         return {"found": False, **asked,
-                "important": "our ETH RPC (external RPC) keeps block bodies from 15,500,000 (2022-09-14) onward; a miss below "
-                              "that is outside our retention window, not proof the block does not exist"}
+                "important": "block not returned by upstream external ETH RPC; a miss is not proof the block does not exist"}
     ts = _eth_int(b.get("timestamp"))
     return {"found": True, "number": _eth_int(b.get("number")), "hash": b.get("hash"),
             "parent_hash": b.get("parentHash"), "timestamp": ts,
