@@ -16,6 +16,7 @@ import urllib.request
 from typing import Any
 
 TG_TOOLS = (
+    "tg_alpha_radar",
     "tg_search_messages",
     "tg_search_channels",
     "tg_trends",
@@ -112,6 +113,20 @@ def tg_precheck(name: str, args: dict[str, Any] | None) -> dict[str, Any] | None
         d = str(a.get("date") or "").strip()
         if d and not _DATE_RE.match(d):
             return {"error": "invalid_date", "message": "date must be YYYY-MM-DD"}
+        lang = str(a.get("lang") or "bilingual").strip().lower()
+        if lang and lang not in ("en", "zh", "bilingual"):
+            return {"error": "invalid_lang", "message": "lang must be en, zh or bilingual"}
+    elif name == "tg_alpha_radar":
+        cat = str(a.get("category") or "all").strip().lower()
+        if cat not in ("all", "crypto", "ai"):
+            return {"error": "invalid_category", "message": "category must be all, crypto or ai"}
+        hours = a.get("hours")
+        if hours is not None and hours not in (6, 24, "6", "24"):
+            try:
+                if int(hours) not in (6, 24):
+                    return {"error": "invalid_hours", "message": "hours must be 6 or 24"}
+            except (TypeError, ValueError):
+                return {"error": "invalid_hours", "message": "hours must be 6 or 24"}
     return None
 
 
@@ -168,12 +183,25 @@ def _t_scam_check(a: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _t_alpha_radar(a: dict[str, Any]) -> dict[str, Any]:
+    return _tg_get(
+        "/alpha-radar",
+        {
+            "category": str(a.get("category") or "all").strip().lower(),
+            "hours": int(a.get("hours") or 24),
+            "limit": int(a.get("limit") or 10),
+        },
+        timeout=25.0,
+    )
+
+
 def _t_daily_brief(a: dict[str, Any]) -> dict[str, Any]:
     return _tg_get(
         "/daily-brief",
         {
             "date": str(a.get("date") or "").strip(),
             "topic": str(a.get("topic") or "").strip(),
+            "lang": str(a.get("lang") or "bilingual").strip().lower(),
         },
         timeout=12.0,
     )
@@ -184,6 +212,24 @@ def _t_corpus_stats(_a: dict[str, Any]) -> dict[str, Any]:
 
 
 TG_TOOL_SPECS = [
+    (
+        "tg_alpha_radar",
+        "Proactively scan 160K+ public Telegram channels over the last 6h or 24h for surging tickers ($SOL, etc.), EVM contract addresses (0x...), and trending AI/open-source GitHub repositories — without needing a keyword beforehand. "
+        "When to use: discovering newly heating crypto narratives, tokens, contract launches, or open-source AI buzz across independent Telegram channels before checking CoinGecko/Polymarket/EVM RPC. "
+        "Do not use: for full-text lookup of a specific known phrase (use tg_search_messages) or single-channel audits (use tg_channel_dossier). "
+        "Returns: ranked surging signals with kind (ticker/contract/github), score, unique_channels, surge_ratio, sample_posts, and suggested_web3_tools. "
+        "Metered: shares 10 free calls/day per IP, then 3 credits ($0.03 USDC) per call over x402.",
+        {
+            "type": "object",
+            "properties": {
+                "category": {"type": "string", "enum": ["all", "crypto", "ai"], "default": "all", "description": "Filter by signal vertical: all, crypto (tickers + contracts), or ai (GitHub repos + AI topics)."},
+                "hours": {"type": "integer", "enum": [6, 24], "default": 24, "description": "Lookback window in hours (6 or 24, compared against the prior window of equal length)."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 10, "description": "Max ranked signals to return (1-20)."},
+            },
+            "additionalProperties": False,
+        },
+        _t_alpha_radar,
+    ),
     (
         "tg_search_messages",
         "Search 9.6M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. "
@@ -268,10 +314,10 @@ TG_TOOL_SPECS = [
     ),
     (
         "tg_scam_check",
-        "Run heuristic scam, impersonation, and risk assessment for a Telegram @username, t.me link, bot, or project keyword against indexed entity profiles and community warning history. "
+        "Run heuristic scam, impersonation, and risk assessment for a Telegram @username, t.me link, bot, or project keyword against indexed entity profiles, 30d mention volume, extracted EVM addresses, and community warning history. "
         "When to use: checking whether a Telegram handle, airdrop group, OTC contact, or bot has impersonation clones, grey-market/gambling flags, scam solicitation language, or community scam warnings. "
         "Do not use: as a legal guarantee — absence of warnings does not prove safety. "
-        "Returns: risk_level (low/medium/high/critical/unknown), risk_score (0-100), triggered signals, and warning_mentions. "
+        "Returns: risk_level (low/medium/high/critical/unknown), risk_score (0-100), mention_count_30d, contract_addresses_found, triggered signals, and warning_mentions. "
         "Metered: shares 10 free calls/day per IP, then 2 credits per call over x402.",
         {
             "type": "object",
@@ -285,15 +331,16 @@ TG_TOOL_SPECS = [
     ),
     (
         "tg_daily_brief",
-        "Fetch Qusou's curated daily Telegram intelligence digest (top active clean channels, newly indexed channels, and topic highlights). "
-        "When to use: getting a fast daily overview of active Chinese/global public Telegram communities, optionally filtered by topic or YYYY-MM-DD date. "
-        "Returns: digest_date, title, summary, corpus stats, topic sections, top_channels, and new_channels. "
+        "Fetch Qusou's curated daily Telegram intelligence digest (top active clean channels, newly indexed channels, and labeled topic sections). "
+        "When to use: getting a fast daily overview of active Chinese/global public Telegram communities, optionally filtered by topic, language, or YYYY-MM-DD date. "
+        "Returns: digest_date, lang, title, summary, summary_en, corpus stats, topic sections, top_channels, and new_channels. "
         "Metered: shares 10 free calls/day per IP, then 1 credit per call over x402.",
         {
             "type": "object",
             "properties": {
                 "date": {"type": "string", "maxLength": 10, "default": "", "description": "Optional YYYY-MM-DD date; empty returns the latest digest."},
                 "topic": {"type": "string", "maxLength": 60, "default": "", "description": "Optional topic filter substring."},
+                "lang": {"type": "string", "enum": ["bilingual", "en", "zh"], "default": "bilingual", "description": "Response language preference (bilingual, en, or zh)."},
             },
             "additionalProperties": False,
         },

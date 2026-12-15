@@ -1,14 +1,14 @@
 # Smithery configuration for RobotBase MCP Server
-# Unified TG + Web3 endpoint: https://robotbase.cc/mcp (17 read-only tools, no API key).
+# Unified TG + Web3 endpoint: https://robotbase.cc/mcp (18 read-only tools, no API key).
 
 name: robotbase-mcp
 displayName: RobotBase MCP — Exclusive Telegram Intelligence + Web3
 description: >-
-  Unified TG + Web3 MCP endpoint (https://robotbase.cc/mcp) combining 7 exclusive Telegram
-  Intelligence tools (9.6M+ public messages & 160K+ channels: search, mention velocity trends,
-  channel dossiers, scam checks & daily briefs) with 10 Web3 market & 5-chain external-RPC
-  tools (ETH/Base/Polygon/BSC/Solana). Shared 10 free calls/day/IP; then x402 USDC.
-version: 0.41.1
+  Unified TG + Web3 MCP endpoint (https://robotbase.cc/mcp) combining 8 exclusive Telegram
+  Intelligence tools (9.6M+ public messages & 160K+ channels: proactive alpha radar, search,
+  mention velocity trends, channel dossiers, scam checks & daily briefs) with 10 Web3 market &
+  5-chain external-RPC tools (ETH/Base/Polygon/BSC/Solana). Shared 10 free calls/day/IP; then x402 USDC.
+version: 0.42.0
 license: MIT
 homepage: https://robotbase.cc/mcp
 repository: https://github.com/wygogogo19/robotbase-mcp

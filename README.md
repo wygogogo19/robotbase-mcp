@@ -1,9 +1,9 @@
-# RobotBase MCP — Exclusive Telegram Intelligence + Web3 (17 Tools)
+# RobotBase MCP — Exclusive Telegram Intelligence + Web3 (18 Tools)
 
-> **Status 2026-12-15 — v0.41.1.**
-> **Consolidated into one high-signal `TG + Web3` surface at [`https://robotbase.cc/mcp`](https://robotbase.cc/mcp):** **7 exclusive Telegram Intelligence tools** across **9.6M+ indexed public messages & 160K+ channels** fused directly with **10 Web3 market and 5-chain verification tools** (Ethereum, Base, Polygon, BSC, Solana via managed external RPC; **0 self-hosted nodes**).
+> **Status 2026-12-15 — v0.42.0.**
+> **Consolidated into one high-signal `TG + Web3` surface at [`https://robotbase.cc/mcp`](https://robotbase.cc/mcp):** **8 exclusive Telegram Intelligence tools** across **9.6M+ indexed public messages & 160K+ channels** fused directly with **10 Web3 market and 5-chain verification tools** (Ethereum, Base, Polygon, BSC, Solana via managed external RPC; **0 self-hosted nodes**).
 > Generic tools (CyberLibrary, Dev trends, social/attention hotlists, redundant status/meta wrappers) and scattered edition subdomains have been retired.
-> **v0.41.1 note:** removed the retired web-tool implementation, web provider clients/config, web-only databases and legacy web billing keys; the 17-tool surface and x402 pricing are unchanged.
+> **v0.42.0 note:** added proactive **`tg_alpha_radar`** (surging tickers, EVM contracts & AI GitHub repos with CoinGecko cross-tagging), MCP `2025-06-18` `outputSchema` + `structuredContent` on all 18 tools, completed-day trend calculations, stronger scam recall, bilingual daily briefs, and self-service `/try` inputs.
 
 ---
 
@@ -12,7 +12,7 @@
 - **Exclusive 9.6M+ Message / 160K+ Channel Telegram Corpus** — Real-time public Telegram narratives, crypto alpha, AI chatter and community signals hours or days before search engines index them.
 - **Zero Telegram Login / No MTProto Session Needed** — Stateless Streamable HTTP (`2025-06-18`) backed by our curated index ([qusou.app](https://qusou.app/)), with strict NSFW/grey-market safety filtering.
 - **TG Alpha + On-Chain Proof in One Session** — Compare 3–30 day Telegram mention velocity (`tg_trends`), inspect channel dossiers (`tg_channel_dossier`), score scam/impersonation risk (`tg_scam_check`), price prediction markets (`prediction_market_odds`), and verify settlement directly on ETH, Base, Polygon, BSC, or Solana.
-- **Zero API Keys, Shared Free Tier, Keyless x402** — **10 free calls/day/IP** shared across all 17 tools; beyond that settle per call in USDC on Base or Solana over x402 ($0.01–$0.02).
+- **Zero API Keys, Shared Free Tier, Keyless x402** — **10 free calls/day/IP** shared across all 18 tools; beyond that settle per call in USDC on Base or Solana over x402 ($0.01–$0.03).
 
 ---
 
@@ -65,12 +65,13 @@ Live interactive demo (no signup): <https://robotbase.cc/try> · TG Guide: <http
 
 ---
 
-## Complete Tool Surface (17 Unified Tools)
+## Complete Tool Surface (18 Unified Tools)
 
-### 1. Telegram Intelligence — 7 Exclusive Tools
+### 1. Telegram Intelligence — 8 Exclusive Tools
 
 | Tool | Description | Cost after free pool |
 |---|---|---:|
+| `tg_alpha_radar` | Proactive 6h/24h scanner across 160K+ channels for surging `$tickers`, `0x` contracts & AI GitHub repos | 3 credits ($0.03) |
 | `tg_search_messages` | Full-text search across 9.6M+ deduplicated public Telegram posts with views/forwards & attribution | 1 credit ($0.01) |
 | `tg_search_channels` | Discover and rank 160K+ public channels, groups & bots by keyword, language, category & members | 1 credit ($0.01) |
 | `tg_trends` | Compare 3–30 day daily mention velocity, momentum & top discussing channels for 1–5 keywords | 2 credits ($0.02) |
@@ -92,7 +93,7 @@ Live interactive demo (no signup): <https://robotbase.cc/try> · TG Guide: <http
 
 ## Pricing & x402 Billing
 
-- **Free Tier:** **10 calls/day/IP** shared across all 17 tools (resets 00:00 `Asia/Shanghai`, no API key, no signup).
+- **Free Tier:** **10 calls/day/IP** shared across all 18 tools (resets 00:00 `Asia/Shanghai`, no API key, no signup).
 - **Rate Limit:** 120 req/min per IP.
 - **Pay-Per-Call (x402):** When the daily free room is spent, calls return `HTTP 402` with `accepts[]` payment terms (USDC on **Base** or **Solana**):
   - **10 credits = 0.10 USDC** ($0.01/credit)

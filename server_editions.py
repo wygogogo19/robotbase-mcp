@@ -44,7 +44,7 @@ _EDITION_META = {
                 "RobotBase MCP — Exclusive Telegram Intelligence + Web3"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.41.1",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.42.0",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
@@ -3315,6 +3315,7 @@ TOOLS.append(("solana_rpc",
 
 _OVERVIEW_TOOLS = set()
 _KEEP_TOOLS = {
+    "tg_alpha_radar",
     "tg_search_messages", "tg_search_channels", "tg_trends",
     "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
     "prediction_market_odds", "crypto_trending",
@@ -3325,7 +3326,7 @@ _KEEP_TOOLS = {
 
 
 def _edition_keep(name):
-    """Unified TG + Web3 allowlist (17 tools; auxiliary and meta tools retired)."""
+    """Unified TG + Web3 allowlist (18 tools; auxiliary and meta tools retired)."""
     if name == "broadcast_raw_transaction":
         return os.environ.get("RB_ENABLE_BROADCAST", "0") == "1"
     return name in _KEEP_TOOLS
@@ -3365,22 +3366,222 @@ def _schema_normalize(sch):
     return sch
 
 
+def _obj_schema(props):
+    return {"type": "object", "properties": props, "additionalProperties": True}
+
+
+TOOL_OUTPUT_SCHEMAS = {
+    "tg_alpha_radar": _obj_schema({
+        "category": {"type": "string"},
+        "hours": {"type": "integer"},
+        "timezone": {"type": "string"},
+        "generated_at": {"type": "string"},
+        "count": {"type": "integer"},
+        "signals": {"type": "array", "items": {"type": "object"}},
+        "cached": {"type": "boolean"},
+    }),
+    "tg_search_messages": _obj_schema({
+        "query": {"type": "string"},
+        "days": {"type": "integer"},
+        "kind": {"type": "string"},
+        "total_estimated": {"type": "integer"},
+        "count": {"type": "integer"},
+        "items": {"type": "array", "items": {"type": "object"}},
+        "cached": {"type": "boolean"},
+    }),
+    "tg_search_channels": _obj_schema({
+        "query": {"type": "string"},
+        "kind": {"type": "string"},
+        "total_estimated": {"type": "integer"},
+        "count": {"type": "integer"},
+        "items": {"type": "array", "items": {"type": "object"}},
+        "cached": {"type": "boolean"},
+    }),
+    "tg_trends": _obj_schema({
+        "days": {"type": "integer"},
+        "timezone": {"type": "string"},
+        "window_start": {"type": "string"},
+        "window_end": {"type": "string"},
+        "comparison_note": {"type": "string"},
+        "keywords": {"type": "array", "items": {"type": "object"}},
+    }),
+    "tg_channel_dossier": _obj_schema({
+        "entity": {"type": "object"},
+        "activity": {"type": "object"},
+        "recent_posts": {"type": "array", "items": {"type": "object"}},
+        "related_channels": {"type": "array", "items": {"type": "object"}},
+        "cached": {"type": "boolean"},
+    }),
+    "tg_scam_check": _obj_schema({
+        "target": {"type": "string"},
+        "risk_level": {"type": "string"},
+        "risk_score": {"type": "integer"},
+        "mention_count_30d": {"type": "integer"},
+        "contract_addresses_found": {"type": "array", "items": {"type": "string"}},
+        "signals": {"type": "array", "items": {"type": "object"}},
+        "entity": {"type": ["object", "null"]},
+        "warning_mentions": {"type": "array", "items": {"type": "object"}},
+        "disclaimer": {"type": "string"},
+        "cached": {"type": "boolean"},
+    }),
+    "tg_daily_brief": _obj_schema({
+        "digest_date": {"type": "string"},
+        "lang": {"type": "string"},
+        "title": {"type": "string"},
+        "summary": {"type": "string"},
+        "summary_en": {"type": "string"},
+        "stats": {"type": "object"},
+        "sections": {"type": "array", "items": {"type": "object"}},
+        "top_channels": {"type": "array", "items": {"type": "object"}},
+        "new_channels": {"type": "array", "items": {"type": "object"}},
+        "qusou_url": {"type": "string"},
+        "cached": {"type": "boolean"},
+    }),
+    "tg_corpus_stats": _obj_schema({
+        "service": {"type": "string"},
+        "timezone": {"type": "string"},
+        "entities_indexed": {"type": "integer"},
+        "messages_indexed": {"type": "integer"},
+        "entities_pg_estimate": {"type": "integer"},
+        "messages_pg_estimate": {"type": "integer"},
+        "latest_digest_date": {"type": "string"},
+        "latest_digest_stats": {"type": "object"},
+        "public_web": {"type": "string"},
+        "cached": {"type": "boolean"},
+    }),
+    "prediction_market_odds": _obj_schema({
+        "query": {"type": ["string", "null"]},
+        "count": {"type": "integer"},
+        "markets": {"type": "array", "items": {"type": "object"}},
+        "errors": {"type": "array", "items": {"type": "string"}},
+    }),
+    "crypto_trending": _obj_schema({
+        "trending": {"type": "array", "items": {"type": "object"}},
+        "top_markets": {"type": "array", "items": {"type": "object"}},
+        "fear_greed": {"type": ["object", "null"]},
+        "defi_tvl_top": {"type": "array", "items": {"type": "object"}},
+        "errors": {"type": "array", "items": {"type": "string"}},
+    }),
+    "eth_get_block": _obj_schema({
+        "found": {"type": "boolean"},
+        "number": {"type": ["integer", "null"]},
+        "hash": {"type": ["string", "null"]},
+        "tx_count": {"type": ["integer", "null"]},
+        "base_fee_gwei": {"type": ["number", "null"]},
+    }),
+    "eth_read_contract": _obj_schema({
+        "ok": {"type": "boolean"},
+        "contract": {"type": "string"},
+        "function": {"type": "string"},
+        "selector": {"type": "string"},
+        "output_type": {"type": "string"},
+    }),
+    "eth_get_logs": _obj_schema({
+        "filter": {"type": "object"},
+        "matched": {"type": "integer"},
+        "returned": {"type": "integer"},
+        "truncated": {"type": "boolean"},
+        "logs": {"type": "array", "items": {"type": "object"}},
+    }),
+    "eth_get_transaction": _obj_schema({
+        "found": {"type": "boolean"},
+        "txid": {"type": "string"},
+        "status": {"type": ["string", "null"]},
+        "block_number": {"type": ["integer", "null"]},
+        "erc20_transfers": {"type": "array", "items": {"type": "object"}},
+    }),
+    "eth_get_account": _obj_schema({
+        "address": {"type": "string"},
+        "balance_eth": {"type": ["number", "string"]},
+        "nonce": {"type": "integer"},
+        "is_contract": {"type": "boolean"},
+        "code_size_bytes": {"type": "integer"},
+    }),
+    "eth_get_fee_rates": _obj_schema({
+        "base_fee_gwei": {"type": "number"},
+        "next_base_fee_gwei": {"type": "number"},
+        "priority_percentiles_gwei": {"type": "object"},
+        "estimated_cost": {"type": "object"},
+    }),
+    "evm_rpc": _obj_schema({
+        "chain": {"type": "string"},
+        "method": {"type": "string"},
+    }),
+    "solana_rpc": _obj_schema({
+        "chain": {"type": "string"},
+        "method": {"type": "string"},
+    }),
+}
+
+
+def _enrich_alpha_radar_web3(out):
+    """Best-effort annotation of tg_alpha_radar tickers using already-cached crypto_trending data."""
+    if not isinstance(out, dict):
+        return out
+    signals = out.get("signals")
+    if not isinstance(signals, list) or not signals:
+        return out
+    try:
+        trending_syms = set()
+        now = time.time()
+        with _cache_lock:
+            for k, (ts, val) in _cache.items():
+                if k.startswith("trend:%s:crypto:" % EDITION) and now - ts < 600 and isinstance(val, dict):
+                    for c in val.get("trending") or []:
+                        sym = str((c or {}).get("symbol") or "").strip().upper()
+                        if sym:
+                            trending_syms.add(sym)
+                    for c in val.get("top_markets") or []:
+                        sym = str((c or {}).get("symbol") or "").strip().upper()
+                        if sym:
+                            trending_syms.add(sym)
+        if trending_syms:
+            for s in signals:
+                if isinstance(s, dict) and s.get("kind") == "ticker":
+                    sym = str(s.get("signal") or "").lstrip("$").strip().upper()
+                    s["on_coingecko_trending"] = sym in trending_syms
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _compact_structured_content(obj, max_chars=20000):
+    if not isinstance(obj, dict):
+        return obj
+    try:
+        raw = json.dumps(obj, ensure_ascii=False, default=str)
+        if len(raw) <= max_chars:
+            return obj
+        trimmed = dict(obj)
+        for k, v in list(trimmed.items()):
+            if isinstance(v, list) and len(v) > 5:
+                trimmed[k] = v[:5]
+                if len(json.dumps(trimmed, ensure_ascii=False, default=str)) <= max_chars:
+                    return trimmed
+        return trimmed
+    except Exception:  # noqa: BLE001
+        return obj
+
+
 def _tool_meta(name, sch):
     open_world = (name.startswith("cyberlibrary_") or name.startswith("tg_") or name in RISK_TOOLS)
-    return {
+    meta = {
         "title": name.replace("_", " ").title(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": bool(open_world)},
         "inputSchema": _schema_normalize(sch),
     }
+    if name in TOOL_OUTPUT_SCHEMAS:
+        meta["outputSchema"] = TOOL_OUTPUT_SCHEMAS[name]
+    return meta
 
 
 # 2026-10-20: display order for tools/list, /mcp/tools, server.json and docs.
 # Chain-first ordering; the TOOLS definition list stays grouped by backend for
 # maintenance, but every public catalog is emitted in this order.
 DISPLAY_GROUPS = [
-    ("① Telegram Intelligence — exclusive live search, trends, dossiers & scam check", [
-        "tg_search_messages", "tg_search_channels", "tg_trends",
+    ("① Telegram Intelligence — exclusive alpha radar, search, trends, dossiers & scam check", [
+        "tg_alpha_radar", "tg_search_messages", "tg_search_channels", "tg_trends",
         "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
     ]),
     ("② Web3 Market Intelligence — prediction markets & crypto trending", [
@@ -3653,7 +3854,7 @@ def call_tool(name, args):
         "dev_trending", "social_hot", "attention_trend",
         "list_chains", "chain_status", "robotbase_services", "robotbase_capabilities",
     ):
-        raise ValueError("tool_retired: this tool was retired on 2026-12-15; RobotBase MCP is now unified TG + Web3 (17 tools) at https://robotbase.cc/mcp")
+        raise ValueError("tool_retired: this tool was retired on 2026-12-15; RobotBase MCP is now unified TG + Web3 (18 tools) at https://robotbase.cc/mcp")
     raise ValueError(f"unknown tool: {name}")
 
 
@@ -3665,8 +3866,8 @@ def _edition_instructions():
               "calls settle in USDC on Base or Solana over x402. x402 needs no account, no API key "
               "and no subscription. Every x402-paid answer carries its own payment-response metadata." % n)
     return ("RobotBase MCP is the unified TG + Web3 intelligence surface for AI agents (%d read-only tools "
-            "at https://robotbase.cc/mcp): 7 exclusive Telegram Intelligence tools across 9.6M+ indexed "
-            "messages & 160K+ channels (live search, mention velocity trends, channel dossiers, scam check, "
+            "at https://robotbase.cc/mcp): 8 exclusive Telegram Intelligence tools across 9.6M+ indexed "
+            "messages & 160K+ channels (alpha radar, live search, mention velocity trends, channel dossiers, scam check, "
             "daily briefs, corpus stats), 2 Web3 market intelligence tools (prediction_market_odds, "
             "crypto_trending), and 8 live chain tools across ETH / Base / Polygon / BSC / Solana via "
             "managed external RPC (6 eth_* tools, evm_rpc, solana_rpc)." % n + common)
@@ -3731,6 +3932,8 @@ def handle(msg):
             if isinstance(out, dict):
                 _img_b64 = out.pop("_image_b64", None)
                 _img_mime = out.pop("_image_mime", None)
+            if name == "tg_alpha_radar":
+                out = _enrich_alpha_radar_web3(out)
             if _img_b64:
                 _meta_out = dict(out) if isinstance(out, dict) else {"result": out}
                 _meta_out.setdefault("image", {"mime_type": _img_mime or "image/jpeg",
@@ -3743,6 +3946,8 @@ def handle(msg):
             else:
                 result = {"content": [{"type": "text", "text": truncate(out, _tool_output_limit(name))}],
                           "isError": _is_err}
+                if not _is_err and isinstance(out, dict):
+                    result["structuredContent"] = _compact_structured_content(out)
             if _REQ.x402_result:      # 结算成功：按规范回 payment-response
                 result["_meta"] = {"x402/payment-response": _REQ.x402_result}
             return {"jsonrpc": "2.0", "id": mid, "result": result}
@@ -3776,8 +3981,8 @@ def handle(msg):
 
 DOC_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RobotBase MCP · Exclusive Telegram Intelligence + Web3 (17 tools)</title>
-<meta name="description" content="One unified TG + Web3 MCP endpoint for AI agents: 7 exclusive Telegram Intelligence tools (9.6M+ messages, 160K+ channels) + 10 Web3 market and 5-chain external-RPC tools. __TOOL_COUNT__ read-only tools; first 10 calls/day/IP free, then x402 USDC on Base or Solana.">
+<title>RobotBase MCP · Exclusive Telegram Intelligence + Web3 (18 tools)</title>
+<meta name="description" content="One unified TG + Web3 MCP endpoint for AI agents: 8 exclusive Telegram Intelligence tools (9.6M+ messages, 160K+ channels) + 10 Web3 market and 5-chain external-RPC tools. __TOOL_COUNT__ read-only tools; first 10 calls/day/IP free, then x402 USDC on Base or Solana.">
 <style>
 :root{--bg:#070a0f;--panel:#0f141c;--line:#1f2733;--text:#e8eef6;--muted:#8b98a9;--brand:#ff7a2f;--brand2:#ffc46b}
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
@@ -3813,7 +4018,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 </head><body><div class="wrap">
 <h1>RobotBase MCP Server</h1>
 <div class="tag">MCP · Exclusive Telegram Intelligence + Web3 · __TOOL_COUNT__ tools · pay per call</div>
-<div class="sub">One unified TG + Web3 MCP endpoint (https://robotbase.cc/mcp): 7 exclusive Telegram Intelligence tools across 9.6M+ indexed messages &amp; 160K+ channels (live search, trends, channel dossiers, scam check, daily briefs), plus 10 Web3 market &amp; 5-chain external-RPC tools (prediction_market_odds, crypto_trending, 6 Ethereum tools, evm_rpc for Base/Polygon/BSC, and solana_rpc; 0 self-hosted). Every tool is read-only: none sign, trade, move funds or hold keys. Calls past the shared 10/day/IP free pool settle in USDC on Base or Solana over x402 — no API key, no account, no subscription.</div>
+<div class="sub">One unified TG + Web3 MCP endpoint (https://robotbase.cc/mcp): 8 exclusive Telegram Intelligence tools across 9.6M+ indexed messages &amp; 160K+ channels (alpha radar, live search, trends, channel dossiers, scam check, daily briefs), plus 10 Web3 market &amp; 5-chain external-RPC tools (prediction_market_odds, crypto_trending, 6 Ethereum tools, evm_rpc for Base/Polygon/BSC, and solana_rpc; 0 self-hosted). Every tool is read-only: none sign, trade, move funds or hold keys. Calls past the shared 10/day/IP free pool settle in USDC on Base or Solana over x402 — no API key, no account, no subscription.</div>
 
 <div class="card">
   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
@@ -3872,7 +4077,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 <h2 id="pricing">Pricing</h2>
 <div class="card"><div class="grid">
 <div><div class="muted">Free tier</div><div><b>10 calls/day/IP</b> shared across all __TOOL_COUNT__ tools</div></div>
-<div><div class="muted">Past the free pool</div><div><b>x402 credits</b> — 1 credit ($0.01) for most tools; 2 credits ($0.02) for <code>tg_trends</code>, <code>tg_channel_dossier</code>, <code>tg_scam_check</code></div></div>
+<div><div class="muted">Past the free pool</div><div><b>x402 credits</b> — 1 credit ($0.01) for most tools; 2 credits ($0.02) for <code>tg_trends</code>, <code>tg_channel_dossier</code>, <code>tg_scam_check</code>; 3 credits ($0.03) for <code>tg_alpha_radar</code></div></div>
 <div><div class="muted">How you pay</div><div><b>x402</b> — USDC on Base or Solana, paid by the caller's own wallet</div></div>
 <div><div class="muted">Credit packs</div><div><b>10 credits / 0.10 USDC</b> · <b>100 credits / 1.00 USDC</b> — live terms in <code>accepts[]</code></div></div>
 </div>
@@ -5493,8 +5698,8 @@ _EDITION_BASE = {
 def _edition_card_desc():
     n = len(TOOLS)
     return ("RobotBase MCP is a unified TG + Web3 read-only MCP endpoint (%d tools at https://robotbase.cc/mcp): "
-            "7 exclusive Telegram Intelligence tools across 9.6M+ indexed messages and 160K+ channels "
-            "(live search, mention velocity trends, channel dossiers, scam check, daily briefs, corpus stats), "
+            "8 exclusive Telegram Intelligence tools across 9.6M+ indexed messages and 160K+ channels "
+            "(alpha radar, live search, mention velocity trends, channel dossiers, scam check, daily briefs, corpus stats), "
             "2 Web3 market intelligence tools (prediction_market_odds, crypto_trending), and 8 live chain tools "
             "across ETH/Base/Polygon/BSC/Solana via managed external RPC (0 self-hosted). "
             "First %d calls/day/IP are free across all tools; after that x402 USDC on Base or Solana."
@@ -5508,7 +5713,7 @@ def server_card():
         "free_calls_per_day": FREE_CALLS_PER_DAY,
         "free_scope": "per IP, shared across all %d tools" % n,
         "risk_library_free_calls_per_day": FREE_CALLS_PER_DAY,
-        "metered": "past the shared %d/day: x402 USDC on Base or Solana (1 credit = $0.01; 2 credits for tg_trends/tg_channel_dossier/tg_scam_check, 1 credit for all other tools)" % FREE_CALLS_PER_DAY,
+        "metered": "past the shared %d/day: x402 USDC on Base or Solana (1 credit = $0.01; 3 credits for tg_alpha_radar; 2 credits for tg_trends/tg_channel_dossier/tg_scam_check; 1 credit for all other tools)" % FREE_CALLS_PER_DAY,
         "api_key": "none for x402; no account required",
         "subscription": "not offered",
     }

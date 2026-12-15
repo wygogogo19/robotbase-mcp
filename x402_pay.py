@@ -266,7 +266,7 @@ def payment_required(tool: str, reason: str) -> dict[str, Any]:
         "error": err_text,
         "resource": {
             "url": (os.environ.get("RB_PUBLIC_MCP_URL") or "").strip() or ("mcp://tool/%s" % tool),
-            "description": "Metered MCP tool: %s" % tool,
+            "description": "RobotBase TG + Web3 MCP tool: %s" % tool,
             "mimeType": "application/json",
         },
         "accepts": all_requirements(),
