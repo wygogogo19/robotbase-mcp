@@ -1,18 +1,18 @@
 # Smithery configuration for RobotBase MCP Server
 # Hosted (recommended): connect directly to the public endpoint — no local process needed.
-# This file also documents how to run the bundled reference implementation against your own nodes.
+# This file also documents how to run the full hosted implementation against your own RPC endpoints.
 
 name: robotbase-mcp
 displayName: RobotBase MCP Server
 description: >-
   One MCP endpoint for agents: search the live web, read public pages as clean Markdown, and
-  verify on-chain data across 7 live chains (BTC/XMR self-hosted; ETH/Base/
-  Polygon/BSC/Solana via managed external RPC). 49 hosted read-only tools: chain verification,
-  16 CyberLibrary public-domain book tools and the 17-tool web layer. First 10 calls/day/IP are
-  free across every tool and edition; after that x402 USDC on Base or Solana, or an optional
-  XMR prepaid key. No write/broadcast tool is exposed. This repo is the dependency-free
-  reference implementation (subset); the hosted endpoint is authoritative.
-version: 0.37.0
+  verify on-chain data across 5 live chains (ETH/Base/Polygon/BSC/Solana via managed external RPC;
+  0 self-hosted). 31 hosted read-only Web3 tools (17 free + 14 metered web tools): the 17-tool
+  web layer, 6 Ethereum tools, generic EVM/Solana RPC, 4 status tools, and 2 market tools.
+  First 10 calls/day/IP are free across every tool and edition; after that x402 USDC on Base or
+  Solana. No write/broadcast tool and no BTC/XMR tool is exposed. This repo ships the full hosted
+  implementation (server_editions.py) plus a legacy dependency-free subset (server.py, v0.32.0).
+version: 0.38.0
 license: MIT
 homepage: https://robotbase.cc/mcp
 repository: https://github.com/wygogogo19/robotbase-mcp
@@ -27,7 +27,7 @@ configSchema:
   properties: {}
   additionalProperties: false
 
-# Running the reference implementation locally (bring your own nodes):
+# Running the hosted implementation locally (bring your own managed external RPC endpoints):
 startCommand:
   type: stdio
   command: python3
@@ -36,11 +36,13 @@ startCommand:
   env:
     RB_BIND: "127.0.0.1"
     RB_PORT: "8090"
-    RB_BTC_RPC_URL: "http://127.0.0.1:8332"
-    RB_BTC_RPC_USER: "${config.btcRpcUser}"
-    RB_BTC_RPC_PASS: "${config.btcRpcPass}"
-    RB_ELECTRS_HOST: "127.0.0.1"
-    RB_ZEC_BASE: "http://127.0.0.1:8080"
+    RB_EDITION: "web3"
+    ETH_EXEC_RPC: "http://127.0.0.1:8545"
+    ETH_CONS_RPC: "http://127.0.0.1:5052"
+    BASE_RPC: ""
+    POLYGON_RPC: ""
+    BSC_RPC: ""
+    SOLANA_RPC: ""
     RB_HOME_BASE: "http://127.0.0.1:8081"
 
 categories:
@@ -49,17 +51,15 @@ categories:
   - developer-tools
 
 tags:
-  - bitcoin
   - ethereum
-  - monero
-  - zcash
-  - tron
+  - base
+  - polygon
+  - bsc
+  - solana
   - blockchain-data
-  - mempool
   - fees
   - onchain
   - usdt
-  - privacy-coins
   - read-only
   - mcp-server
   - web-search

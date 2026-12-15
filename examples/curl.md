@@ -2,6 +2,9 @@
 
 Endpoint: `https://robotbase.cc/mcp` (Streamable HTTP, JSON-RPC 2.0)
 
+Hosted Web3 is 5 live chains / 31 tools (ETH / Base / Polygon / BSC / Solana via managed external
+RPC; 0 self-hosted). BTC and XMR are retired.
+
 ## 1. Handshake
 
 ```bash
@@ -23,35 +26,35 @@ curl -s https://robotbase.cc/mcp \
 ## 3. Call a tool
 
 ```bash
-# BTC fees right now
+# Ethereum fee market right now
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call",
-       "params":{"name":"btc_get_fee_rates","arguments":{}}}'
+       "params":{"name":"eth_get_fee_rates","arguments":{}}}'
 
-# Zcash shielded-pool supply
+# Base block number through the generic EVM RPC
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":4,"method":"tools/call",
-       "params":{"name":"zec_get_pool_status","arguments":{}}}'
+       "params":{"name":"evm_rpc","arguments":{"chain":"base","method":"eth_blockNumber","params":[]}}}'
 
-# Monero node state, read straight off our own monerod
+# Solana slot through the generic Solana RPC
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":5,"method":"tools/call",
-       "params":{"name":"xmr_get_node_status","arguments":{}}}'
+       "params":{"name":"solana_rpc","arguments":{"method":"getSlot"}}}'
 ```
 
 ## 4. Web tools (search + fetch)
 
-`web_search` ranks the live web (Serper primary; Tavily / Brave / cn.bing RSS fallbacks) and
-`web_fetch` returns the readable text of one public URL. They have their own free allowance —
-20 searches and 50 fetches per day per IP, in a separate bucket — and then cost
-1 x402 credit per call. Results may be cached for up to 10 minutes.
+`web_search` ranks the live web (self-hosted SearXNG primary; Serper / Tavily / Brave / cn.bing RSS
+fallbacks) and `web_fetch` returns the readable text of one public URL. Every tool shares the same
+10 free calls/day/IP pool; past that, calls are metered over x402 credits. Results may be cached
+for up to 10 minutes.
 
 ```bash
 # search: title / url / snippet / published, plus the provider that answered
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":6,"method":"tools/call",
        "params":{"name":"web_search",
-                 "arguments":{"query":"bitcoin fee market","count":3}}}'
+                 "arguments":{"query":"ethereum fee market","count":3}}}'
 
 # fetch one public page as clean markdown (robots.txt-respecting, SSRF-guarded)
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
@@ -68,10 +71,10 @@ a blocked page was fetched through the provider fallback.
 ## 5. Metered web tools and x402
 
 There is **no API key**: `X-API-Key` is not part of this service and sending it changes nothing.
-The metered web tools have their own daily free allowance; past that the call returns
+The 10 free calls/day/IP pool is shared by every tool and edition; past that, the call returns
 `Payment Required` with machine-readable terms in `structuredContent.accepts[]` (USDC on Base or
-Solana, 10 calls / 0.10 USDC or 100 calls / 1.00 USDC; Base and Solana are a payment rail only —
-no Base or Solana chain data is served):
+Solana, 10 calls / 0.10 USDC or 100 calls / 1.00 USDC; Base and Solana are also data chains via
+`evm_rpc` and `solana_rpc`):
 
 ```bash
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \

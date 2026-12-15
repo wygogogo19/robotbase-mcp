@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""RobotBase MCP Server — one read-only surface for a six-chain roster.
+"""RobotBase MCP Server — one read-only surface for a five-chain roster.
 
-2026-11-05：LTC 首同步追平并重新纳入 Web3 面，名册扩为六条 live 链：
-BTC/LTC/XMR/ZEC 均由自建节点回答。Base / Solana 的链上数据服务已于
-2026-10-18 下线（8 个工具移除，RISK_TOOLS / ROSTER_CHAINS 已同步收敛）；
-x402 支付通道仍支持 USDC on Base / Solana，但那只是收款网络，不是数据服务。
-TRON 背后是自建的 java-tron external RPC，只覆盖最近一个滚动窗口（约 6 天）
-与最新状态，超出窗口的查询会被明确拒绝。修剪与保留窗口是节点的属性，能力矩阵工具
-（robotbase_capabilities）如实对外说明边界。
+2026-12-15：随 9381 (XMR) / 9382 (BTC) 全节点退役与 robotbase.cc 全面下线 BTC/XMR，
+Web3 面收敛为 ETH / Base / Polygon / BSC / Solana 五条链，全部走 managed external RPC
+（0 self-hosted）；btc_* / xmr_* 工具与 XMR prepaid key 一并移除。x402 支付通道仍支持
+USDC on Base / Solana，但那只是收款网络，不是数据服务。
+
+Base / Solana 的链上数据服务已于 2026-10-18 下线（8 个工具移除，ROSTER_CHAINS 已收敛）；
+LTC / ZEC / TRON 已先后退役。能力矩阵工具（robotbase_capabilities）如实对外说明边界。
 """
 import base64, gzip, hashlib, hmac, html, html.parser, ipaddress, json, os, re, socket, sqlite3, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,9 +45,8 @@ _EDITION_META = {
                 "RobotBase Content MCP — web research, social hot lists, attention trends and books"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.37.0",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.38.0",
                "title": _EDITION_META[EDITION][2]}
-BTC_ENV = "/etc/btc-dashboard.env"
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
 
@@ -66,20 +65,8 @@ _cache, _cache_lock = {}, threading.Lock()
 #   未订阅，单连接三步串行：8.41s + 9.72s + 10.70s = 28.84s（1F1tAaz…，1845 笔）
 #   先 subscribe 再同连接三步：10.66s + 0.14s + 0.05s + 0.58s = 11.43s（同一地址，快 2.5 倍）
 # 所以正确姿势是「一条连接 + 先 subscribe」，而不是「三个方法各自建连」。
-BTC_ADDR_BUDGET = 25.0         # 总预算秒数（覆盖 subscribe+balance+utxo+history）
-BTC_ADDR_STEP_SUBSCRIBE = 15.0 # 单步上限：subscribe（最贵的一步，它把索引读一次并缓存到连接上）
-BTC_ADDR_STEP_BALANCE = 6.0    # 单步上限：余额（订阅成功后实测 0.1s 级，留足余量）
-BTC_ADDR_STEP_UTXO = 6.0       # 单步上限：UTXO 列表
-BTC_ADDR_STEP_HISTORY = 8.0    # 单步上限：交易历史（订阅后 0.6s 级；异常时才可能变慢）
-BTC_ADDR_GATE_WAIT = 5.0       # 排队等锁上限：宁可快速回「忙」，也不要让调用方干等 25s
-BTC_ADDR_CACHE_TTL = 900       # 正常结果缓存（15 分钟）
-BTC_ADDR_CACHE_TTL_BAD = 120   # 降级/超时结果缓存，避免热门地址反复打 electrs
-BTC_ELECTRUM_HOST = "10.210.254.132"
-BTC_ELECTRUM_PORT = 50001
 LTC_RPC_CFG = os.environ.get("RB_LTC_RPC_CFG", "/opt/mcp/ltc_rpc.json")
 LTC_RPC_URL_DEFAULT = "http://10.210.254.153:9332"
-_addr_cache = {}
-_btc_gate = threading.Semaphore(1)   # 同一时刻只允许 1 个地址查询打 electrs（防低效路径洪水压垮索引层）
 
 _rl, _rl_lock = {}, threading.Lock()
 RATE_LIMIT_PER_MIN = 120
@@ -129,15 +116,6 @@ def cached(key, ttl, fn):
     return val
 
 
-def btc_rpc(method, params=None):
-    url = _cfg(BTC_ENV, "BTC_RPC_URL") or "http://10.210.254.132:8332"
-    user, pw = _cfg(BTC_ENV, "BTC_RPC_USER"), _cfg(BTC_ENV, "BTC_RPC_PASS")
-    creds = base64.b64encode(f"{user}:{pw}".encode()).decode()
-    d = _http_json(url, {"jsonrpc": "1.0", "id": "mcp", "method": method, "params": params or []},
-                   headers={"Authorization": "Basic " + creds})
-    if d.get("error"):
-        raise RuntimeError(str(d["error"]))
-    return d.get("result")
 
 
 def _ltc_cfg():
@@ -284,11 +262,12 @@ def truncate(obj, limit=3800):
 # （不再使用 Tier 1/2/3 那种分级）。tier=live 的节点今天就能回答查询；
 # provisioning 的链正在接入聚合与清洗逻辑，planned 的链按需储备，两者都绝不冒充可查询。
 # LTC/DOGE/KAS/RVN 与 TON 均已从名册下线（用户 2026-10-14 决定砍掉 TON）。
-# 2026-10-15：TRON 加入 live（名册里 tier=live，chain_status tron 走节点真实字段）。
-# 2026-10-18：Base / Solana 的链上数据服务整体下线（8 个工具移除），名册收敛为五条链。
-# 收款网络（USDC on Base / Solana，x402）与链上数据服务是两件事，前者不受影响。
-CHAINS = ("btc", "eth", "xmr", "base", "polygon", "bsc", "solana")
-ROSTER_CHAINS = ("btc", "eth", "xmr", "base", "polygon", "bsc", "solana")
+# 2026-10-18：Base / Solana 的链上数据服务整体下线（8 个工具移除）。
+# 2026-12-15：BTC / LTC / XMR / ZEC / TRON 均已退役，名册收敛为 ETH/Base/Polygon/BSC/Solana
+# 五条链，全部经 managed external RPC 读取（0 self-hosted）；收款网络（USDC on Base / Solana，
+# x402）与链上数据服务是两件事，前者不受影响。
+CHAINS = ("eth", "base", "polygon", "bsc", "solana")
+ROSTER_CHAINS = ("eth", "base", "polygon", "bsc", "solana")
 EVM_EXT = ("base", "polygon", "bsc")
 
 
@@ -297,10 +276,9 @@ def _roster():
 
 
 def _roster_rows(d):
-    """名册只认 CHAINS / ROSTER_CHAINS 这六条链。
+    """名册只认 CHAINS / ROSTER_CHAINS 这五条链。
 
-    Base / Solana 数据服务已于 2026-10-18 下线；即使网关注解里还留有它们
-    （或将来出现别的非名册链），MCP 面也不对外暴露，避免同一次发布出现两套名册。
+    BTC/XMR 等已退役链即使还留在网关注解里，MCP 面也不对外暴露，避免同一次发布出现两套名册。
     """
     return [c for c in (d.get("roster") or []) if c.get("id") in ROSTER_CHAINS]
 
@@ -352,8 +330,8 @@ def t_list_chains():
         out = [{"chain": c, "tier": "live" if c in CHAINS else "provisioning"}
                for c in ROSTER_CHAINS]
     return {"chains": out, "updated_utc": d.get("updated_utc"),
-            "note": "Seven roster chains are live: BTC/XMR are self-hosted; "
-                    "ETH/Base/Polygon/BSC/Solana are read-only through managed external RPC. "
+            "note": "Five roster chains are live: ETH/Base/Polygon/BSC/Solana, all read-only "
+                    "through managed external RPC (0 self-hosted). "
                     "Generic tools: evm_rpc (Base/Polygon/BSC), solana_rpc (Solana)."}
 
 
@@ -474,17 +452,6 @@ def t_chain_status(chain):
         except Exception as exc:  # noqa: BLE001
             return {"chain": chain, "ok": False, "synced": False, "state": "external RPC unreachable",
                     "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
-    if chain == "btc":
-        d = cached("btc_node", 10, lambda: _http_json("http://127.0.0.1:8600/api/node"))
-        return _nums({k: d.get(k) for k in ("chain", "blocks", "headers", "verification_progress_pct", "initial_block_download",
-                                            "connections", "connections_out", "mempool_txs", "mempool_usage_mb",
-                                            "size_on_disk_gb", "version", "rpc_ok")},
-                     ("blocks", "headers", "connections", "connections_out", "mempool_txs", "mempool_usage_mb"))
-    if chain == "xmr":
-        n = (cached("nodes", 10, lambda: _http_json(HOME_BASE + "/api/nodes")).get("nodes") or {}).get("xmr") or {}
-        return _nums({k: n.get(k) for k in ("ok", "synced", "height", "txpool", "difficulty", "db",
-                                            "txc", "sync", "state")},
-                     ("height", "txpool", "difficulty", "db", "txc"))
     if chain == "zec":
         return svc_status(chain)
     if chain == "eth":
@@ -677,7 +644,7 @@ def t_ltc_tx_lookup(txid):
                     "message": "transaction not found on our node (and not in the mempool): %s"
                                % (str(err)[:80] if err else "unknown"), "_no_charge": True}
         return {"chain": "LTC", "txid": txid, "in_mempool": True, "confirmations": 0,
-                "mempool": _btc_mempool_detail(entry),
+                "mempool": _mempool_detail(entry),
                 "note": "the raw transaction is not in our local index yet, but it is in our mempool",
                 "source": "our own litecoind getmempoolentry"}
     vout = []
@@ -700,7 +667,7 @@ def t_ltc_tx_lookup(txid):
            "source": "our own litecoind getrawtransaction (txindex)"}
     if out["in_mempool"]:
         try:
-            out["mempool"] = _btc_mempool_detail(ltc_rpc("getmempoolentry", [txid]) or {})
+            out["mempool"] = _mempool_detail(ltc_rpc("getmempoolentry", [txid]) or {})
         except Exception:  # noqa: BLE001
             out["mempool"] = None
     return out
@@ -779,120 +746,13 @@ def t_ltc_get_network_stats():
     return cached("ltc_netstats", 30, build)
 
 
-def t_btc_get_fee_rates():
-    """BTC 费率建议（2026-10-14 合并原 btc_fee_estimates 与 get_recommended_fee_rate）。"""
-    estimates, errors = {}, []
-    for target in (1, 2, 3, 6, 12, 24):
-        try:
-            r = btc_rpc("estimatesmartfee", [target]) or {}
-            estimates[f"{target}_blocks"] = {"btc_per_kvb": r.get("feerate"), "blocks": r.get("blocks")}
-        except Exception as e:  # noqa: BLE001
-            estimates[f"{target}_blocks"] = {"error": str(e)[:80]}
-            errors.append(target)
-    try:
-        mi = btc_rpc("getmempoolinfo") or {}
-    except Exception:  # noqa: BLE001
-        mi = {}
-
-    def to_sat(btc_per_kvb):
-        return round(float(btc_per_kvb) * 1e8 / 1000, 2) if btc_per_kvb else None
-
-    pick = lambda t: to_sat((estimates.get(f"{t}_blocks") or {}).get("btc_per_kvb"))
-    return {"chain": "BTC", "unit": "sat/vB",
-            "estimates": estimates,
-            "recommended": {"fast_1_block_sat_vb": pick(1),
-                            "medium_3_block_sat_vb": pick(3),
-                            "slow_12_block_sat_vb": pick(12)},
-            "mempool_min_sat_vb": to_sat(mi.get("mempoolminfee")),
-            "mempool_min_btc_kvb": mi.get("mempoolminfee"),
-            "source": "our own bitcoind estimatesmartfee + getmempoolinfo",
-            "note": "Zcash does not work this way: its fee is a protocol-fixed ZIP-317 conventional "
-                    "amount, not a market estimate — see robotbase_capabilities."}
 
 
-def t_btc_get_mempool_state():
-    """BTC 内存池深度与拥堵判定（2026-10-14 合并原 btc_mempool_summary 与 mempool_congestion_status）。"""
-    def build():
-        mp = btc_rpc("getmempoolinfo") or {}
-        usage = mp.get("usage") or 0
-        cap = mp.get("maxmempool") or 1
-        out = {"chain": "BTC",
-               "txs": mp.get("size"), "bytes": mp.get("bytes"),
-               "usage_mb": round(usage / 1e6, 1),
-               "max_mempool_mb": round(cap / 1e6, 1),
-               "load_pct": round(100 * usage / cap, 1),
-               "min_fee_btc_kvb": mp.get("mempoolminfee"),
-               "total_fees_btc": mp.get("total_fee"),
-               "verdict": "busy" if usage > 0.5 * cap else "normal",
-               "source": "our own bitcoind getmempoolinfo"}
-        # 2026-10-16 加深：费率直方图（矿工视角的"要排多久"），按 sat/vB 分桶累计 vbytes
-        try:
-            entries = btc_rpc("getrawmempool", [True]) or {}
-            buckets = [(0, 1), (1, 2), (2, 5), (5, 10), (10, 20), (20, 50), (50, 100), (100, 10 ** 9)]
-            hist = [{"min_sat_vb": lo, "max_sat_vb": (hi if hi < 10 ** 9 else None),
-                     "txs": 0, "vbytes": 0} for lo, hi in buckets]
-            for _tx, e in entries.items():
-                try:
-                    vs = e.get("vsize") or e.get("size") or 0
-                    rate = (e["fees"]["base"] * 1e8 / vs) if vs else 0
-                except Exception:  # noqa: BLE001
-                    continue
-                for i, (lo, hi) in enumerate(buckets):
-                    if lo <= rate < hi:
-                        hist[i]["txs"] += 1
-                        hist[i]["vbytes"] += vs
-                        break
-            out["fee_rate_histogram"] = hist
-            out["how_to_read"] = ("fee_rate_histogram buckets the pool by sat/vB with the vbytes queued in "
-                                  "each bucket: what sits below your chosen rate is what you are bidding "
-                                  "against for the next block.")
-        except Exception:  # noqa: BLE001
-            out["fee_rate_histogram"] = None
-        return out
-    return cached("btc_mp", 20, build)
 
 
-def t_btc_tx_lookup(txid):
-    txid = (txid or "").strip()
-    if not re.fullmatch(r"[0-9a-fA-F]{64}", txid):
-        return {"error": "invalid_txid", "txid": txid,
-                "message": "txid must be 64 hex chars (a Bitcoin transaction hash)",
-                "_no_charge": True}
-    tx = None
-    err = None
-    try:
-        tx = btc_rpc("getrawtransaction", [txid, True])
-    except Exception as exc:  # noqa: BLE001 未确认且不在本地索引时可能取不到
-        err = exc
-    if tx is None:
-        # 2026-10-16 加深：交易可能仍在内存池里；这时仍然能回答"卡住没、能不能加价"
-        try:
-            entry = btc_rpc("getmempoolentry", [txid]) or {}
-        except Exception:  # noqa: BLE001
-            return {"error": "transaction_not_found", "txid": txid,
-                    "message": "transaction not found on our node (and not in the mempool): %s"
-                               % (str(err)[:80] if err else "unknown"), "_no_charge": True}
-        return {"txid": txid, "in_mempool": True, "confirmations": 0,
-                "mempool": _btc_mempool_detail(entry),
-                "note": "the raw transaction is not in our local index yet, but it is in our mempool",
-                "source": "our own bitcoind getmempoolentry"}
-    vout = [{"n": v["n"], "value": v["value"], "type": v["scriptPubKey"].get("type"),
-             "address": (v["scriptPubKey"].get("address") or (v["scriptPubKey"].get("addresses") or [None])[0])}
-            for v in (tx.get("vout") or [])][:12]
-    out = {"txid": tx.get("txid"), "blockhash": tx.get("blockhash"), "confirmations": tx.get("confirmations"),
-           "time": tx.get("time"), "size": tx.get("size") or tx.get("vsize"), "vin_count": len(tx.get("vin") or []),
-           "vout": vout, "value_out_btc": round(sum(v["value"] for v in (tx.get("vout") or [])), 8),
-           "in_mempool": tx.get("confirmations") is None}
-    if out["in_mempool"]:
-        try:
-            entry = btc_rpc("getmempoolentry", [txid]) or {}
-            out["mempool"] = _btc_mempool_detail(entry)
-        except Exception:  # noqa: BLE001
-            out["mempool"] = None
-    return out
 
 
-def _btc_mempool_detail(entry):
+def _mempool_detail(entry):
     """把 getmempoolentry 翻译成"卡住了吗 / 能不能加价"的结论。"""
     vs = entry.get("vsize") or entry.get("size") or 0
     base = ((entry.get("fees") or {}).get("base") or 0)
@@ -935,39 +795,6 @@ def _btc_mempool_detail(entry):
     return detail
 
 
-def t_btc_block_summary(height=None, blockhash=None):
-    if blockhash:
-        bh = blockhash.strip()
-    elif height is not None:
-        bh = btc_rpc("getblockhash", [int(height)])
-    else:
-        bh = btc_rpc("getbestblockhash")
-    hdr = btc_rpc("getblockheader", [bh, True])
-    blk = btc_rpc("getblock", [bh, 1])
-    out = {"hash": bh, "height": hdr.get("height"), "time": hdr.get("time"), "txs": len(blk.get("tx") or []),
-           "size": blk.get("size"), "weight": blk.get("weight"), "confirmations": hdr.get("confirmations"),
-           "previousblockhash": hdr.get("previousblockhash")}
-    # 2026-10-16 加深：区块经济学（手续费总额、费率分位、UTXO 净变化）
-    try:
-        st = btc_rpc("getblockstats", [hdr.get("height")]) or {}
-        out["stats"] = {
-            "total_fee_btc": round((st.get("totalfee") or 0) / 1e8, 8),
-            "avg_fee_rate_sat_vb": st.get("avgfeerate"),
-            "min_fee_rate_sat_vb": st.get("minfeerate"),
-            "max_fee_rate_sat_vb": st.get("maxfeerate"),
-            "feerate_percentiles_sat_vb": ({"p10": st.get("feerate_percentiles", [None] * 5)[0],
-                                            "p25": st.get("feerate_percentiles", [None] * 5)[1],
-                                            "p50": st.get("feerate_percentiles", [None] * 5)[2],
-                                            "p75": st.get("feerate_percentiles", [None] * 5)[3],
-                                            "p90": st.get("feerate_percentiles", [None] * 5)[4]}
-                                           if st.get("feerate_percentiles") else None),
-            "avg_tx_size_vb": st.get("avgtxsize"),
-            "utxo_increase": st.get("utxo_increase"),
-            "ins": st.get("ins"), "outs": st.get("outs"),
-        }
-    except Exception:  # noqa: BLE001
-        out["stats"] = None
-    return out
 
 
 def t_robotbase_services():
@@ -1010,7 +837,6 @@ def t_kas_pool_status():
 
 # ---------------- BTC: electrs (Electrum protocol) + address decoding ----------------
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
 
 def b58decode(s):
@@ -1021,48 +847,12 @@ def b58decode(s):
     return b"\x00" * (len(s) - len(s.lstrip("1"))) + raw
 
 
-def bech32_polymod(values):
-    gen = [0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3]
-    chk = 1
-    for v in values:
-        b = chk >> 25
-        chk = (chk & 0x1FFFFFF) << 5 ^ v
-        for i in range(5):
-            chk ^= gen[i] if ((b >> i) & 1) else 0
-    return chk
 
 
-BECH32M_CONST = 0x2BC830A3
 
 
-def bech32_decode(addr):
-    """Return (hrp, data, const). 2026-10-19: accept bech32 (1) and bech32m (BIP350)."""
-    pos = addr.rfind("1")
-    if pos < 1 or pos + 7 > len(addr):
-        raise ValueError("bad bech32 address")
-    hrp, data = addr[:pos], addr[pos + 1:]
-    values = [CHARSET.find(c) for c in data]
-    if -1 in values:
-        raise ValueError("bad bech32 character")
-    const = bech32_polymod([ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp] + values)
-    if const not in (1, BECH32M_CONST):
-        raise ValueError("bad bech32 checksum")
-    return hrp, values[:-6], const
 
 
-def convertbits(data, frombits, tobits, pad=True):
-    acc = bits = 0
-    ret = []
-    maxv = (1 << tobits) - 1
-    for value in data:
-        acc = (acc << frombits) | value
-        bits += frombits
-        while bits >= tobits:
-            bits -= tobits
-            ret.append((acc >> bits) & maxv)
-    if pad and bits:
-        ret.append((acc << (tobits - bits)) & maxv)
-    return ret
 
 
 def b58check_decode(s):
@@ -1080,314 +870,24 @@ def b58check_decode(s):
     return body
 
 
-def address_to_script(addr):
-    addr = addr.strip()
-    if addr.lower().startswith("bc1"):
-        hrp, data, const = bech32_decode(addr.lower())
-        if hrp != "bc" or not data:
-            raise ValueError("not a Bitcoin mainnet bech32 address")
-        witver = data[0]
-        prog = bytes(convertbits(data[1:], 5, 8, False))
-        # BIP173: witness v0 uses bech32; BIP350: witness v1+ uses bech32m (P1-2 fix)
-        if witver == 0 and const != 1:
-            raise ValueError("bad bech32 checksum (witness v0 must use bech32)")
-        if witver >= 1 and const != BECH32M_CONST:
-            raise ValueError("bad bech32m checksum (witness v1+ must use bech32m)")
-        if witver == 0:
-            if len(prog) == 20:
-                return b"\x00\x14" + prog
-            if len(prog) == 32:
-                return b"\x00\x20" + prog
-        elif witver == 1 and len(prog) == 32:
-            return b"\x51\x20" + prog
-        raise ValueError("unsupported witness program")
-    raw = b58check_decode(addr)
-    if len(raw) != 21:
-        raise ValueError("bad base58 address length")
-    ver, h160 = raw[0], raw[1:21]
-    if ver == 0:
-        return b"\x76\xa9\x14" + h160 + b"\x88\xac"
-    if ver == 5:
-        return b"\xa9\x14" + h160 + b"\x87"
-    raise ValueError("unsupported base58 version")
 
 
-def address_to_scripthash(addr):
-    script = address_to_script(addr)
-    return hashlib.sha256(script).digest()[::-1].hex()
 
 
 # 2026-10-15 guard: ultra-active addresses make electrs 0.11 fetch thousands of blocks over P2P
 # (even for get_balance), which crashes it. Static denylist + dynamic denylist + circuit breaker.
-BTC_MEGA_ADDRESSES = {
-    "bc1qm34lsc65zpw79lxes69zkqmk6ee3ewf0j77s3h",
-    "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
-    "34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo",
-    "bc1qgdjqv0av3q56jvd82tkdjpy7gdp9ut8tlqmgrpmv24sq90ecnvqqjwvw97",
-    "3M219KR5vEneNb47ewrPfWyb5jQ2DjxRP6",
-    "bc1ql49ydapnjafl5t2cp9zqpjwe6pdgmxy98859v2",
-}
-_ELECTRS_BREAKER = {"until": 0.0}
-_ELECTRS_BREAKER_SEC = 60
-_BTC_DYN_DENY = {}  # scripthash -> expiry
-_BTC_DYN_DENY_SEC = 3600
 
 
-def _electrs_trip(reason):
-    _ELECTRS_BREAKER["until"] = time.time() + _ELECTRS_BREAKER_SEC
-    print(f"[btc_addr] electrs circuit breaker OPEN {_ELECTRS_BREAKER_SEC}s: {reason}", flush=True)
 
 
-def _btc_addr_unsupported(address, err, note):
-    return {"address": address, "degraded": True, "error": err,
-            "balance_btc": None, "unconfirmed_btc": None,
-            "utxo_count": None, "utxo_value_btc": None, "tx_count": None,
-            "note": note, "elapsed_ms": 0}
 
 
-def electrum_call(method, params, host="10.210.254.132", port=50001, timeout=10):
-    with socket.create_connection((host, port), timeout=timeout) as s:
-        s.settimeout(timeout)
-        s.sendall((json.dumps({"id": 1, "method": method, "params": params}) + "\n").encode())
-        buf = b""
-        while b"\n" not in buf:
-            chunk = s.recv(65536)
-            if not chunk:
-                break
-            buf += chunk
-    line = buf.split(b"\n")[0].strip()
-    if not line:
-        raise ElectrsError("empty response (connection closed)")
-    resp = json.loads(line.decode())
-    if resp.get("error") is not None:
-        raise ElectrsError(str(resp.get("error"))[:300])
-    if "result" not in resp:
-        raise ElectrsError("missing result")
-    return resp
 
 
-class ElectrsError(Exception):
-    pass
 
 
-class _ElectrsConn:
-    """一条 electrs 连接上连续发多次 Electrum 请求（2026-10-15 新增）。
-
-    为什么非要有它：electrs 0.11 对**未订阅** scripthash 走 "less efficient method"
-    路径，每个方法（get_balance / listunspent / get_history）都要独立做一次索引读，
-    每次 4~11 秒；而 `blockchain.scripthash.subscribe` 一旦成功，electrs 会把该地址
-    的结果**缓存在这条连接上**，同一连接后续三步只要 0.05~0.6 秒。
-
-    实测（1F1tAaz5x1HUXrCNLbtMDqcw6o5GNn4xqX，1845 笔交易）：
-        三步各自建连：8.41 + 9.72 + 10.70 = 28.84s
-        subscribe + 同连接三步：10.66 + 0.14 + 0.05 + 0.58 = 11.43s
-    """
-
-    def __init__(self, host, port, timeout):
-        self.sock = socket.create_connection((host, port), timeout=timeout)
-
-    def call(self, method, params, timeout):
-        self.sock.settimeout(timeout)
-        self.sock.sendall((json.dumps({"id": 1, "method": method, "params": params}) + "\n").encode())
-        buf = b""
-        while b"\n" not in buf:
-            chunk = self.sock.recv(65536)
-            if not chunk:
-                break
-            buf += chunk
-        line = buf.split(b"\n")[0].strip()
-        if not line:
-            raise ElectrsError("empty response (connection closed)")
-        resp = json.loads(line.decode())
-        if resp.get("error") is not None:
-            raise ElectrsError(str(resp.get("error"))[:300])
-        if "result" not in resp:
-            raise ElectrsError("missing result")
-        return resp["result"]
-
-    def close(self):
-        try:
-            self.sock.close()
-        except Exception:  # noqa: BLE001
-            pass
 
 
-def t_btc_address_summary(address):
-    """BTC 地址摘要（2026-09-16 加固：硬预算 + 分步降级 + 独立缓存）
-
-    背景：SOP 要求慢工具 <4000ms；原实现三步各给 8/8/6s 超时（最坏 22s），
-    且失败不缓存 → 热门地址会反复打 electrs 并触发 LLM 超时。
-
-    2026-10-15 第二轮提速：改成「单连接 + 先 subscribe」。electrs 0.11 会把已订阅的
-    scripthash 缓存在连接上，同一连接后续三步从 8~11s 掉到 0.05~0.6s；实测
-    1F1tAaz…（1845 笔）从 28.84s 降到 11.43s。subscribe 失败则退回各自建连的老路径，
-    保证「余额至少能拿到」的语义不变。
-
-    语义契约：拿不到余额时**绝不返回 0**，而是 `balance_btc: null` + `degraded: true`
-    + `error`/`note`，让 agent 无法把「查不到」误读成「余额为 0」。
-    """
-    sh = address_to_scripthash(address)
-    _a = (address or "").strip()
-    if _a in BTC_MEGA_ADDRESSES or _a.lower() in BTC_MEGA_ADDRESSES or _BTC_DYN_DENY.get(sh, 0) > time.time():
-        return _btc_addr_unsupported(address, "address_too_active_unsupported",
-            "该地址交易量极大（交易所热钱包/知名大户级），本服务不支持查询其余额与历史：结果不是 0，请勿视为 0。"
-            "如需核验某一笔付款，请使用 btc_get_transaction 按交易 ID 查询。")
-    if _ELECTRS_BREAKER["until"] > time.time():
-        return _btc_addr_unsupported(address, "electrs_unavailable",
-            "BTC 地址索引暂时不可用（熔断中，约 %d 秒后重试）：未能取得余额，请勿视为 0。单笔付款可用 btc_get_transaction 核验。"
-            % int(_ELECTRS_BREAKER["until"] - time.time()))
-    key = "btcaddr_" + sh
-    now = time.time()
-    with _cache_lock:
-        hit = _addr_cache.get(key)
-        if hit and now - hit[0] < hit[2]:
-            out = dict(hit[1]); out["cached"] = True; out["cache_age_sec"] = int(now - hit[0])
-            return out
-
-    t0 = time.monotonic()
-
-    def left(reserve=0.15):
-        return BTC_ADDR_BUDGET - (time.monotonic() - t0) - reserve
-
-    def build():
-        notes, degraded = [], False
-        bal, berr = None, None
-        utxos, hist = None, None
-
-        def _err_note(kind, what):
-            if kind == "electrs_timeout":
-                return "%s超时未取" % what
-            return "%s未取（electrs 错误）" % what
-
-        def _maybe_trip(e):
-            # 只有「连接层坏了 / 索引缺块」才拉闸，业务性错误不拉闸
-            if "failed to get block" in str(e):
-                _BTC_DYN_DENY[sh] = time.time() + _BTC_DYN_DENY_SEC
-            if ("failed to get block" in str(e) or isinstance(e, (ConnectionError, OSError))
-                    or "empty response" in str(e)):
-                _electrs_trip(f"{type(e).__name__}: {str(e)[:120]}")
-
-        sub_ok = False
-        conn = None
-        # ① subscribe（一次索引读；成功后同连接三步全走缓存，这是 2026-10-15 的关键提速点）
-        try:
-            conn = _ElectrsConn(BTC_ELECTRUM_HOST, BTC_ELECTRUM_PORT,
-                                timeout=max(1.0, min(BTC_ADDR_STEP_SUBSCRIBE, left())))
-        except Exception as e:  # noqa: BLE001
-            conn, berr = None, "electrs_error"
-            print(f"[btc_addr] connect error {address}: {type(e).__name__}: {e}", flush=True)
-            _maybe_trip(e)
-        if conn is not None:
-            try:
-                conn.call("blockchain.scripthash.subscribe", [sh],
-                          timeout=max(1.0, min(BTC_ADDR_STEP_SUBSCRIBE, left())))
-                sub_ok = True
-            except socket.timeout:
-                berr = "electrs_timeout"
-            except Exception as e:  # noqa: BLE001
-                berr = "electrs_error"
-                print(f"[btc_addr] subscribe error {address}: {type(e).__name__}: {e}", flush=True)
-                _maybe_trip(e)
-            # 超时的连接里还挂着一个未读响应，必须废弃整条连接（否则响应会串帧）
-            if sub_ok:
-                # ② 余额（必需）
-                try:
-                    bal = conn.call("blockchain.scripthash.get_balance", [sh],
-                                    timeout=max(1.0, min(BTC_ADDR_STEP_BALANCE, left())))
-                    if not isinstance(bal, dict):
-                        raise ElectrsError("bad balance result")
-                except socket.timeout:
-                    bal, berr = None, "electrs_timeout"
-                except Exception as e:  # noqa: BLE001
-                    bal, berr = None, "electrs_error"
-                    print(f"[btc_addr] get_balance error {address}: {type(e).__name__}: {e}", flush=True)
-                    _maybe_trip(e)
-                # ③ UTXO 列表（可选）
-                if bal is not None:
-                    if left() < 0.3:
-                        degraded = True; notes.append("预算不足，跳过 UTXO 列表")
-                    else:
-                        try:
-                            utxos = conn.call("blockchain.scripthash.listunspent", [sh],
-                                              timeout=max(0.3, min(BTC_ADDR_STEP_UTXO, left())))
-                            if not isinstance(utxos, list):
-                                raise ElectrsError("bad listunspent result")
-                        except socket.timeout:
-                            utxos = None; degraded = True; notes.append(_err_note("electrs_timeout", "UTXO 列表"))
-                        except Exception as e:  # noqa: BLE001
-                            utxos = None; degraded = True; notes.append(_err_note("electrs_error", "UTXO 列表"))
-                            print(f"[btc_addr] listunspent error {address}: {type(e).__name__}: {e}", flush=True)
-                    # ④ 交易历史（可选，最慢的一步：大户动辄几十万条）
-                    if left() < 0.4:
-                        degraded = True; notes.append("预算不足，跳过交易历史")
-                    else:
-                        try:
-                            hist = conn.call("blockchain.scripthash.get_history", [sh],
-                                             timeout=max(0.4, min(BTC_ADDR_STEP_HISTORY, left())))
-                            if not isinstance(hist, list):
-                                raise ElectrsError("bad history result")
-                        except socket.timeout:
-                            hist = None; degraded = True; notes.append(_err_note("electrs_timeout", "交易历史"))
-                        except Exception as e:  # noqa: BLE001
-                            hist = None; degraded = True; notes.append(_err_note("electrs_error", "交易历史"))
-                            print(f"[btc_addr] get_history error {address}: {type(e).__name__}: {e}", flush=True)
-            conn.close()
-        # 回退：subscribe 没成功（超时/报错）时退回「各自建连」的老路径，至少把余额拿到手
-        if not sub_ok and bal is None:
-            try:
-                bal = electrum_call("blockchain.scripthash.get_balance", [sh],
-                                    timeout=max(1.0, min(BTC_ADDR_STEP_BALANCE + 6.0, left())))["result"]
-                if not isinstance(bal, dict):
-                    bal, berr = None, "electrs_error"
-                    raise ElectrsError("bad balance result")
-                degraded = True
-                notes.append("索引订阅不可用（回退路径）：本次只取到余额，UTXO 列表与交易历史未取")
-            except socket.timeout:
-                bal, berr = None, "electrs_timeout"
-            except Exception as e:  # noqa: BLE001
-                bal, berr = None, "electrs_error"
-                print(f"[btc_addr] get_balance fallback error {address}: {type(e).__name__}: {e}", flush=True)
-                _maybe_trip(e)
-        if bal is None:
-            return {"address": address, "degraded": True, "error": berr,
-                    "balance_btc": None, "unconfirmed_btc": None,
-                    "utxo_count": None, "utxo_value_btc": None, "tx_count": None,
-                    "note": ("%.0fs 预算内未取到余额（electrs 超时）" % BTC_ADDR_BUDGET if berr == "electrs_timeout"
-                             else "electrs 返回错误") + "：未能取得余额，请勿视为 0，请稍后重试",
-                    "elapsed_ms": int((time.monotonic() - t0) * 1000)}
-        out = {"address": address,
-               "balance_btc": round((bal.get("confirmed") or 0) / 1e8, 8),
-               "unconfirmed_btc": round((bal.get("unconfirmed") or 0) / 1e8, 8),
-               "utxo_count": len(utxos) if utxos is not None else None,
-               "utxo_value_btc": (round(sum(u.get("value", 0) for u in utxos) / 1e8, 8)
-                                  if utxos is not None else None),
-               "degraded": degraded,
-               "elapsed_ms": int((time.monotonic() - t0) * 1000)}
-        if hist is not None:
-            out["tx_count"] = len(hist)
-            out["confirmed_tx_count"] = sum(1 for h in hist if h.get("height", 0) > 0)
-            out["recent_txs"] = [{"txid": h.get("tx_hash"), "height": h.get("height")} for h in hist[-10:]]
-        else:
-            out["tx_count"] = None
-        if notes:
-            out["note"] = "; ".join(notes)
-        return out
-
-    # 2026-10-15：先抢锁（最多等 BTC_ADDR_GATE_WAIT 秒），**排队时间不计入预算**——
-    # 否则第二个并发调用会拿着被排队吃光的预算进去，必然立刻超时。
-    if not _btc_gate.acquire(timeout=BTC_ADDR_GATE_WAIT):
-        return _btc_addr_unsupported(
-            address, "electrs_busy",
-            "BTC 地址索引当前正忙（另一个地址查询正在占用索引层），本次未取到余额——结果不是 0，请稍后重试。")
-    try:
-        t0 = time.monotonic()
-        val = build()
-    finally:
-        _btc_gate.release()
-    ttl = BTC_ADDR_CACHE_TTL_BAD if val.get("degraded") else BTC_ADDR_CACHE_TTL
-    with _cache_lock:
-        _addr_cache[key] = (now, val, ttl)
-    return val
 
 
 
@@ -1933,42 +1433,6 @@ def t_pow_halving_oracle():
             "note": "heights are read live; schedules are protocol constants, not estimates"}
 
 
-def t_pow_network_mining_intel():
-    """Network hashrate / difficulty per chain, with the method stated per chain."""
-    out = {}
-    try:                                                        # BTC: real node RPC
-        out["BTC"] = {"difficulty": btc_rpc("getdifficulty"),
-                      "network_hashrate_hs": btc_rpc("getnetworkhashps"),
-                      "source": "our bitcoind getnetworkhashps"}
-    except Exception as exc:  # noqa: BLE001
-        out["BTC"] = {"error": type(exc).__name__}
-    try:                                                        # XMR: our own monerod
-        # 与 t_xmr_node_status / t_xmr_network_stats 共用同一个缓存键，
-        # 形状必须一致（_xmr_rpc 的结果本体），否则会互相污染。
-        r = cached("xmr_info", 10, lambda: _xmr_rpc("get_info")) or {}
-        diff = r.get("difficulty")
-        _tip, _hdr = cached("xmr_tip", 10, _xmr_tip)
-        out["XMR"] = {"difficulty": diff,
-                      "network_hashrate_hs": (float(diff) / 120) if diff else None,
-                      "height": _tip if _tip else r.get("height"),   # 末块高度，不是链长度
-                      "hashrate_method": "difficulty / 120s target block time",
-                      "source": "our monerod get_info"}
-    except Exception as exc:  # noqa: BLE001
-        out["XMR"] = {"error": type(exc).__name__}
-    for cid, key, base, factor, block_s in (("ZEC", "zec", ZEC_BASE, 8192, 75),):
-        try:
-            d = _http_json(base + "/api/status")
-            diff = d.get("difficulty")
-            out[cid] = {"difficulty": diff, "height": d.get("blocks"),
-                        "network_hashrate_hs": (float(diff) * factor / block_s) if diff else None,
-                        "hashrate_method": "difficulty-derived (difficulty * %d / %ds)" % (factor, block_s),
-                        "source": "our %s node status API" % key}
-        except Exception as exc:  # noqa: BLE001
-            out[cid] = {"error": type(exc).__name__}
-    return {"chains": out,
-            "note": "BTC/XMR are node-reported (bitcoind / monerod); ZEC hashrate is derived from the node's "
-                    "difficulty with the factor printed next to it. "
-                    "No third-party API is involved."}
 
 
 # 2026-10-14 P0 工具治理：
@@ -2009,39 +1473,6 @@ def t_kas_pool_attribution_intel(hours=24):
             "note": "this is chain-wide pool attribution computed locally — not a third-party API"}
 
 
-def t_broadcast_raw_transaction(chain=None, signed_raw_tx_hex=None):
-    """Relay an already-signed transaction to the network through our own node.
-
-    Non-custodial by construction: we never see a key. Disabled unless the operator
-    sets RB_ENABLE_BROADCAST=1, and every relay is validated with testmempoolaccept
-    first so our nodes are not used as a blind spam relay.
-    """
-    if os.environ.get("RB_ENABLE_BROADCAST", "0") != "1":
-        return {"enabled": False,
-                "reason": "broadcast is switched off on this deployment (RB_ENABLE_BROADCAST=0)",
-                "policy": "sign locally, then ask the operator to enable relaying — we never take custody"}
-    cid = (chain or "").lower()
-    raw = (signed_raw_tx_hex or "").strip()
-    if not raw:
-        return {"error": "signed_raw_tx_hex is required"}
-    if cid != "btc":
-        return {"chain": cid.upper() or None, "available": False,
-                "reason": "relay is wired for BTC only right now"}
-    rpc, label = btc_rpc, "BTC"
-    source = "relayed through our own bitcoind"
-    try:
-        check = rpc("testmempoolaccept", [[raw]]) or []
-        verdict = check[0] if check else {}
-        if not verdict.get("allowed"):
-            return {"chain": label, "accepted": False,
-                    "reject_reason": verdict.get("reject-reason") or "rejected by our node",
-                    "note": "nothing was relayed"}
-        txid = rpc("sendrawtransaction", [raw])
-        return {"chain": label, "accepted": True, "txid": txid,
-                "source": source, "vsize": verdict.get("vsize")}
-    except Exception as exc:  # noqa: BLE001
-        return {"chain": label, "accepted": False, "error": type(exc).__name__,
-                "detail": str(exc)[:160]}
 
 
 def _mask(addr):
@@ -2769,11 +2200,11 @@ TOOLS = [    ("list_chains",
      {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_list_chains()),    ("chain_status",
      "Live run-time state of one chain's node. "
      "When to use: is this chain's node synced, healthy or lagging; what is its height, peer count, mempool depth or client version. "
-     "Do not use: fees (that is btc_get_fee_rates); a specific payment (that is btc_get_transaction); shielded-pool supply on chains that expose it. "
+     "Do not use: fees (that is eth_get_fee_rates); a specific payment (that is eth_get_transaction). "
      "Returns: chain, ok, synced, height, peers, mempool, client, state; a chain that is not live yet returns served=false plus its tier instead of an error.",
      {"type": "object", "properties": {"chain": {"type": "string",
-                                                 "enum": ["btc", "eth", "xmr", "tron", "base", "polygon", "bsc", "solana"],
-                                                 "description": "Chain id: btc / eth / xmr / tron / base / polygon / bsc / solana"}},
+                                                 "enum": ["eth", "base", "polygon", "bsc", "solana"],
+                                                 "description": "Chain id: eth / base / polygon / bsc / solana"}},
       "required": ["chain"], "additionalProperties": False}, lambda a: t_chain_status(a.get("chain"))),    ("robotbase_capabilities",
      "Per-chain capability, retention boundary and fee model. "
      "When to use: before promising that some query is possible, or when a tool refused a query as out of range. "
@@ -2793,40 +2224,7 @@ TOOLS = [    ("list_chains",
      "Returns: for the last N blocks (default 5, max 20): height, hash, time, difficulty.",
      {"type": "object", "properties": {"n": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5,
                                              "description": "How many recent blocks to return; default 5"}},
-      "additionalProperties": False}, lambda a: t_zec_get_recent_blocks(a.get("n", 5))),    ("btc_get_fee_rates",
-     "Bitcoin fee rates for confirmation targets, plus the mempool floor. "
-     "When to use: pricing a Bitcoin transaction, or deciding when a sweep will confirm cheaply. "
-     "Do not use: to measure backlog depth (that is btc_get_mempool_state). Fees are protocol-fixed on some chains; see robotbase_capabilities. "
-     "Returns: estimates for 1/2/3/6/12/24-block targets in BTC/kvB, recommended.fast_1_block_sat_vb / medium_3_block_sat_vb / slow_12_block_sat_vb, mempool_min_sat_vb.",
-     {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_btc_get_fee_rates()),    ("btc_get_mempool_state",
-     "Bitcoin mempool depth, capacity load and a busy/normal verdict. "
-     "When to use: deciding whether now is a good moment to settle on-chain, or how large the backlog is. "
-     "Do not use: to choose a fee (that is btc_get_fee_rates). "
-     "Returns: txs, bytes, usage_mb, max_mempool_mb, load_pct, min_fee_btc_kvb, total_fees_btc, verdict.",
-     {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_btc_get_mempool_state()),    ("btc_get_transaction",
-     "Look up one Bitcoin transaction by txid - the core settlement check. "
-     "When to use: has this payment arrived, which block is it in, how many confirmations does it have. "
-     "Do not use: for a whole block (that is btc_get_block); for an address balance (that is btc_get_address). "
-     "Returns: txid, blockhash, confirmations, time, size/vsize, vin_count, up to 12 outputs with address and value, value_out_btc.",
-     {"type": "object", "properties": {"txid": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$",
-                                                "description": "Bitcoin transaction hash (64 hex chars)"}},
-      "required": ["txid"], "additionalProperties": False}, lambda a: t_btc_tx_lookup(a.get("txid"))),    ("btc_get_block",
-     "Bitcoin block summary by height or hash; omit both for the chain tip. "
-     "When to use: an overview of a block, or confirming which block a payment landed in. "
-     "Do not use: to fetch a single payment (that is btc_get_transaction). "
-     "Returns: hash, height, time, txs, size, weight, confirmations, previousblockhash.",
-     {"type": "object", "properties": {"height": {"type": "integer", "description": "Block height (optional)"},
-                                       "blockhash": {"type": "string", "description": "Block hash (optional; use instead of height)"}},
-      "additionalProperties": False}, lambda a: t_btc_block_summary(a.get("height"), a.get("blockhash"))),    ("btc_get_address",
-     "Balance and activity of a Bitcoin address, with no key involved. "
-     "When to use: reconciling a merchant wallet, or checking whether an address received funds and how active it is. "
-     "Do not use: we do not label or risk-score addresses; for a single payment use btc_get_transaction. "
-     "Returns: address, confirmed/unconfirmed balance, utxo count and total, tx count, last 10 transactions. "
-     "Supports P2PKH (1..), P2SH (3..), bech32 (bc1q..), bech32m (bc1p..). "
-     "Ultra-active addresses may return a degraded=true response under index load rather than hanging.",
-     {"type": "object", "properties": {"address": {"type": "string", "description": "Bitcoin mainnet address"}},
-     "required": ["address"], "additionalProperties": False}, lambda a: t_btc_address_summary(a.get("address"))),
-    ("ltc_get_fee_rates",
+      "additionalProperties": False}, lambda a: t_zec_get_recent_blocks(a.get("n", 5))),        ("ltc_get_fee_rates",
      "Litecoin fee rates for confirmation targets, plus the mempool floor, read from our own litecoind. "
      "When to use: pricing an LTC payment or deciding when a transfer will confirm cheaply. "
      "Do not use: to measure backlog depth (that is ltc_get_mempool_state) or for Bitcoin fees (btc_get_fee_rates). "
@@ -2860,97 +2258,6 @@ TOOLS = [    ("list_chains",
      "Do not use: for fee advice (ltc_get_fee_rates), mempool depth (ltc_get_mempool_state) or a transaction lookup (ltc_get_transaction). "
      "Returns: difficulty, network_hashrate_hs, chain_tx_count_total, tx_rate_per_s, window_blocks/window_tx_count, protocol_version, client, connections, relay_fee_ltc_kvb, mempool_txs, uptime_s, indexes.",
      {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_ltc_get_network_stats()),
-    ("xmr_get_node_status",
-     "Monero node state: height vs target, sync flag, difficulty, txpool size, database size, monerod version and peer counts. "
-     "When to use: whether the XMR node is synced and healthy, or how big its chain and txpool are. "
-     "Do not use: for fees call xmr_get_fee_rates; for one transaction call xmr_get_transaction; for "
-     "network-wide numbers call xmr_get_network_stats. RobotBase does not index Monero wallets or ring signatures. "
-     "Returns: height, target_height, synced, status, network, difficulty, txpool_txs, database_size_gb, "
-     "block_size_limit, version, incoming_connections / outgoing_connections.",
-     {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_xmr_node_status()),
-    ("xmr_get_fee_rates",
-     "Monero fee estimate per kB, split into ascending priority tiers, read from our own monerod. "
-     "When to use: pricing an XMR transaction, or deciding whether to pay the baseline fee to land in the next block. "
-     "Do not use: for Bitcoin fees (btc_get_fee_rates) or for mempool depth (xmr_get_mempool_state). "
-     "Returns: baseline_fee_per_kb_xmr plus priority_tiers[] each with {priority, fee_per_kb_atomic, fee_per_kb_xmr}. "
-     "Monero has no EIP-1559 style fee market: blocks are never full, so the baseline tier normally confirms next block.",
-     {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_xmr_fee_rates()),
-    ("xmr_get_mempool_state",
-     "Monero mempool: pending transaction count, total bytes and fees, age of the oldest pending tx, double-spend/failing counts. "
-     "When to use: is the network quiet or piling up, and roughly how long a new transaction waits. "
-     "Do not use: for fees (xmr_get_fee_rates) or for a specific payment (xmr_get_transaction). "
-     "Returns: pending_txs, bytes_total, fee_total_xmr, oldest_pending_age_s, double_spends, failing, "
-     "tx_size_median_bytes, congestion verdict.",
-     {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_xmr_mempool_state()),
-    ("xmr_get_block",
-     "One Monero block header, by height or by block hash. "
-     "When to use: confirming which block a transaction landed in, or inspecting reward, difficulty and weight of a block. "
-     "Do not use: to list recent blocks (xmr_get_recent_blocks) or to look up a transaction (xmr_get_transaction). "
-     "Returns: height, hash, prev_hash, timestamp, age_s, tx_count, reward_xmr, difficulty, block_weight, "
-     "block_size_bytes, major_version / minor_version, orphan.",
-     {"type": "object", "properties": {"height": {"type": "integer", "description": "Block height"},
-                                       "block_hash": {"type": "string", "description": "64 hex chars; takes precedence over height"}},
-      "anyOf": [{"required": ["height"]}, {"required": ["block_hash"]}],
-      "additionalProperties": False}, lambda a: t_xmr_block(a.get("height"), a.get("block_hash"))),
-    ("xmr_get_recent_blocks",
-     "The most recent Monero blocks with the observed block interval. "
-     "When to use: checking that XMR is producing blocks normally and at roughly the 120s target. "
-     "Do not use: for one specific block (xmr_get_block). "
-     "Returns: tip_height, avg_block_interval_s, target_interval_s, blocks[] {height, hash, timestamp, tx_count, reward_xmr, difficulty, weight}.",
-     {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 50,
-                                                 "description": "How many blocks (default 10, max 50)"}},
-      "additionalProperties": False}, lambda a: t_xmr_recent_blocks(a.get("limit"))),
-    ("xmr_get_transaction",
-     "Look up one Monero transaction by txid: is it mined, in which block, how many confirmations, "
-     "its size, output count and ring size. "
-     "When to use: did this XMR transfer get into a block, and how deep is it now. "
-     "Do not use: to learn the amount or the sender/recipient - Monero hides those by design and no "
-     "third party can recover them; only the recipient (or a holder of the tx key) can prove a payment. "
-     "Returns: found, confirmed, in_mempool, block_height, block_timestamp, confirmations, double_spend_seen, "
-     "size_bytes, inputs, outputs, ring_size_per_input, tx_version, unlock_time, and explicitly the list of "
-     "fields not disclosed by the protocol.",
-     {"type": "object", "properties": {"txid": {"type": "string", "description": "64 hex char Monero transaction id"}},
-      "required": ["txid"], "additionalProperties": False}, lambda a: t_xmr_transaction(a.get("txid"))),
-    ("xmr_get_network_stats",
-     "Monero network-wide state: network hashrate, difficulty, emission and fees over the last 720 blocks, "
-     "protocol version and the next hard fork. "
-     "When to use: macro questions about the Monero network - how much hashrate secures it, what is being "
-     "issued, and which protocol version is active. "
-     "Do not use: for our node's own health (xmr_get_node_status). "
-     "Returns: height, network_hashrate_hs, difficulty, block_size/weight median and limit, "
-     "emission_last_720_blocks_xmr, fees_last_720_blocks_xmr, hard_fork_version, next_fork_earliest_height, client_version.",
-     {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_xmr_network_stats()),
-    ("xmr_verify_payment",
-     "Verify one Monero payment cryptographically, using proof material only the recipient can provide. "
-     "Give it a txid plus either the transaction key (from your own wallet: get_tx_key <txid>) or a "
-     "transaction proof signature (get_tx_proof), and it returns whether that transaction really pays "
-     "the given address, for how much, and how many confirmations. "
-     "When to use: a merchant or agent needs to confirm an XMR payment arrived before releasing value, "
-     "without trusting a block explorer - and for Monero there is no other way, because amounts and both "
-     "counterparties are hidden by the protocol. "
-     "Do not use: to discover payments you cannot already prove (RobotBase does not index Monero wallets, "
-     "and no third party can enumerate your incoming payments). "
-     "Returns: verified, confirmations, received_xmr, received_atomic, in_pool. Neither the tx key nor the "
-     "proof can be used to spend funds or to scan other payments.",
-     {"type": "object", "properties": {
-        "txid": {"type": "string", "description": "64 hex char Monero transaction id"},
-        "address": {"type": "string", "description": "The Monero address that should have received the payment"},
-        "tx_key": {"type": "string", "description": "Transaction key from your own wallet (get_tx_key)"},
-        "signature": {"type": "string", "description": "Transaction proof signature (get_tx_proof) instead of tx_key"},
-        "message": {"type": "string", "description": "Optional message the proof was signed over"}},
-      "required": ["txid", "address"], "additionalProperties": False},
-     lambda a: t_xmr_verify_payment(a.get("txid"), a.get("address"), a.get("tx_key"),
-                                    a.get("signature"), a.get("message"))),
-    ("btc_get_network_stats",
-     "Bitcoin network and node state: difficulty, network hashrate, total transactions processed and the "
-     "current tx/s rate, protocol version, peer connections, relay fee, mempool size, uptime and which "
-     "indexes (txindex) are synced on our node. "
-     "When to use: macro questions about Bitcoin - how much hashrate secures it, how fast the chain is moving, "
-     "or whether our node's indexes are complete. "
-     "Do not use: for fees (btc_get_fee_rates) or mempool depth (btc_get_mempool_state). "
-     "Returns: difficulty, network_hashrate_hs, chain_tx_count_total, tx_rate_per_s, client, connections, "
-     "relay_fee_btc_kvb, uptime_s, indexes{}.",
-     {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_btc_get_network_stats()),
     ("eth_get_block",
      "One Ethereum block by number, tag (latest/finalized/safe) or hash: timestamp, transaction count, gas "
      "used against the limit, base fee, block builder and size. "
@@ -2985,71 +2292,6 @@ TOOLS = [    ("list_chains",
       "additionalProperties": False},
      lambda a: t_eth_get_logs(a.get("from_block"), a.get("to_block"), a.get("address"),
                               a.get("topic0"), a.get("limit"))),
-    ("xmr_merchant_report",
-     "Historical incoming-payment ledger for one Monero address, computed with a view key. "
-     "Returns per-day counts and totals, the largest common amounts, confirmations, unlocked flags "
-     "and a completion flag for a 1-30 day window. "
-     "When to use: a merchant or treasury needs to reconcile what actually arrived over a period, "
-     "not just one txid - the thing a block explorer cannot do for Monero because amounts are hidden. "
-     "Do not use: to check a single payment when you already have a tx key (xmr_verify_payment), "
-     "or for balances (xmr_wallet_balance). "
-     "Returns: tx_count, received_total_xmr, daily[], top_amounts[], transfers[], window.complete. "
-     "The view key can read but never spend; it is used in a single-use view-only wallet and discarded.",
-     {"type": "object", "properties": {
-        "address": {"type": "string", "description": "Monero address to reconcile"},
-        "view_key": {"type": "string", "description": "64 hex char private view key (read-only, cannot spend)"},
-        "period_days": {"type": "integer", "description": "1-30 days window (default 7)"},
-        "include_pending": {"type": "boolean", "description": "include pool/pending transfers (default true)"},
-        "limit": {"type": "integer", "description": "max transfers returned, 1-2000 (default 500)"}},
-      "required": ["address", "view_key"], "additionalProperties": False},
-     lambda a: t_xmr_merchant_report(a)),
-    ("xmr_wallet_balance",
-     "Balance for one Monero address using a view key: total, unlocked and pending XMR, with the "
-     "scanned window and a completion flag. "
-     "When to use: an agent or merchant wants to know how much an address holds right now, "
-     "or whether incoming funds have unlocked, without running a wallet. "
-     "Do not use: for payment proof (xmr_verify_payment) or history (xmr_merchant_report). "
-     "Returns: balance_xmr, unlocked_xmr, pending_xmr, scanned_to_height, chain_tip, complete. "
-     "View key can read but never spend and is discarded after the call.",
-     {"type": "object", "properties": {
-        "address": {"type": "string", "description": "Monero address"},
-        "view_key": {"type": "string", "description": "64 hex char private view key"},
-        "lookback_days": {"type": "integer", "description": "rescan window in days, 1-3650 (default 30)"}},
-      "required": ["address", "view_key"], "additionalProperties": False},
-     lambda a: t_xmr_wallet_balance(a)),
-    ("xmr_mining_profitability",
-     "Mining profitability calculator using live chain difficulty and the Monero tail-emission reward: "
-     "gross XMR per day/month, power cost, net USD profit, break-even XMR price, break-even electricity "
-     "price and hardware ROI days. "
-     "When to use: decide whether a given hashrate is worth running at a power price, or to explain "
-     "why XMR mining economics changed. "
-     "Do not use: for pool share accounting (this service runs no pool) or price prediction. "
-     "Returns: network{}, gross_xmr{}, power{}, usd{}, profitable, roi_days, break-even fields.",
-     {"type": "object", "properties": {
-        "hashrate_hs": {"type": "number", "description": "hashrate in H/s"},
-        "hashrate_khs": {"type": "number", "description": "alternative: kH/s"},
-        "hashrate_mhs": {"type": "number", "description": "alternative: MH/s"},
-        "power_watts": {"type": "number", "description": "rig power draw in watts"},
-        "power_cost_kwh": {"type": "number", "description": "electricity price per kWh (USD)"},
-        "xmr_price_usd": {"type": "number", "description": "XMR price in USD for profit calc"},
-        "hardware_cost_usd": {"type": "number", "description": "optional hardware cost for ROI"},
-        "service_fee_percent": {"type": "number", "description": "optional pool fee percent"}},
-      "required": [], "additionalProperties": False},
-     lambda a: t_xmr_mining_profitability(a)),
-    ("xmr_get_output_distribution",
-     "Monero output distribution: how many spendable outputs fall into each ring-size bucket, read from our "
-     "own monerod. This is the anonymity-set side of Monero that free explorers rarely expose. "
-     "When to use: reasoning about Monero privacy - how large the spendable-output set is at a given height. "
-     "Do not use: to guess a 'privacy score' (we return raw counts only). "
-     "Boundary: monerod's distribution data lags the chain tip by roughly 5,000 blocks, so the default range "
-     "is 5,010 to 5,000 blocks back and the response states the real height and the lag. "
-     "Returns: tip_height, queried_range, data_lags_tip_by_blocks, start_height, outputs_before_start, "
-     "distribution[] with the raw per-bucket counts.",
-     {"type": "object", "properties": {
-        "from_height": {"type": "integer", "description": "Start height; defaults to tip-5010"},
-        "to_height": {"type": "integer", "description": "End height; defaults to tip-5000"}},
-      "additionalProperties": False},
-     lambda a: t_xmr_get_output_distribution(a.get("from_height"), a.get("to_height"))),
     ("zec_get_treestate",
      "Zcash shielded commitment-tree state: the Sapling, Orchard and Ironwood anchor roots at a given block. "
      "When to use: shielded-pool depth - how the shielded sets advance over time, or the anchor a wallet or "
@@ -3083,9 +2325,9 @@ TOOLS = [    ("list_chains",
      "Ethereum transaction check by hash: success or reverted, gas used, fee paid, confirmations, whether the "
      "block is finalized, and any ERC-20 transfers decoded from the receipt logs (token, from, to, amount). "
      "When to use: did this ETH or ERC-20 payment actually settle, is it irreversible, who paid whom and how much. "
-     "Do not use: for fee estimation (eth_get_fee_rates) or for Tron (tron_get_transaction). "
+     "Do not use: for fee estimation (eth_get_fee_rates) . "
      "Returns: found, status, block_number, from, to, value_eth, gas_used, fee_eth, confirmations, finalized, "
-     "erc20_transfers[]. A miss is reported as absent from *our* node only - never as proof of non-existence. "
+     "erc20_transfers[]. A miss is reported as absent from *our* upstream RPC only - never as proof of non-existence. "
      "Boundary: the transaction-hash index starts at block 26,170,371 (2026-10-12, only widens) while receipts cover "
      "a rolling ~6 days, so a miss on an older transaction means outside our window, not non-existent.",
      {"type": "object", "properties": {"txid": {"type": "string", "description": "0x + 64 hex transaction hash"}},
@@ -3094,12 +2336,12 @@ TOOLS = [    ("list_chains",
      "Ethereum fee market from our ETH RPC (external RPC): current and next base fee, priority-fee percentiles over the "
      "last blocks, and the estimated ETH cost of a plain transfer and of an ERC-20 transfer. "
      "When to use: pricing an Ethereum transaction, or deciding what tip gets included quickly. "
-     "Do not use: for Bitcoin (btc_get_fee_rates), Monero (xmr_get_fee_rates) or Tron (tron_get_chain_economics). "
+     "Do not use: for a specific payment (that is eth_get_transaction). "
      "Returns: base_fee_gwei, next_base_fee_gwei, base_fee_last_blocks_gwei, priority_percentiles_gwei, "
      "estimated_cost{simple_eth_transfer_21000_gas_eth, erc20_transfer_65000_gas_eth}.",
      {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_eth_fee_rates()),
     ("eth_get_account",
-     "Ethereum account state from our own node: ETH balance, nonce, and whether the address is a contract. "
+     "Ethereum account state from our ETH RPC (external RPC): ETH balance, nonce, and whether the address is a contract. "
      "When to use: balance and account type before sizing a transfer, or telling an EOA from a contract. "
      "Do not use: for ERC-20 token balances (eth_read_contract with balanceOf) or address risk scoring. "
      "Returns: address, balance_eth, nonce, is_contract, code_size_bytes.",
@@ -3216,7 +2458,7 @@ TOOLS = [    ("list_chains",
      "and the next maintenance time, unfreeze delay. "
      "When to use: working out what a transaction will actually cost in TRX, or how TRON's resource market "
      "is currently priced. "
-     "Do not use: for Bitcoin fees (btc_get_fee_rates) or Monero fees (xmr_get_fee_rates). "
+     "Do not use: for Bitcoin fees (btc_get_fee_rates). "
      "Returns: energy_fee_sun_per_unit, transaction_fee_sun, create_account_fee_trx, witness_pay_per_block_trx, "
      "maintenance_interval_s, next_maintenance_ms, unfreeze_delay_days, latest_energy_price.",
      {"type": "object", "properties": {}, "additionalProperties": False}, lambda a: t_tron_chain_economics()),
@@ -3230,16 +2472,6 @@ TOOLS = [    ("list_chains",
      {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 200,
         "description": "How many top producers to return (default 30)"}},
       "additionalProperties": False}, lambda a: t_tron_list_witnesses(a.get("limit"))),
-    ("broadcast_raw_transaction",
-     "Relay an already-signed raw transaction to the network through our own full node (non-custodial: we never see a private key). "
-     "When to use: an agent signed a transaction locally and wants a high-availability broadcast path into the Bitcoin network. "
-     "Do not use: to build or sign a transaction (we never hold keys), or to look up a payment (that is btc_get_transaction / ltc_get_transaction). "
-     "Returns: {accepted, txid, chain, relayed} on success, or {accepted:false, reason} - a rejected transaction is never relayed. "
-     "Availability: disabled by default on this deployment; the operator enables it with RB_ENABLE_BROADCAST=1.",
-     {"type": "object", "properties": {"chain": {"type": "string", "enum": ["btc"]},
-                                       "signed_raw_tx_hex": {"type": "string", "description": "Raw signed transaction hex"}},
-      "required": ["chain", "signed_raw_tx_hex"], "additionalProperties": False},
-     lambda a: t_broadcast_raw_transaction(a.get("chain"), a.get("signed_raw_tx_hex"))),
     ("robotbase_services",
      "Live availability of every service behind the RobotBase gateway: the chain nodes, Web3 Agent Hub, AITOKENS and MCP itself. "
      "When to use: an overall platform health check, or finding which service is down. "
@@ -6715,9 +5947,9 @@ def t_web_metadata(url=None):
 _WEB_SEARCH_DESC = (
     "Search the live web and get ranked results with title, URL, snippet and published date. "
     "When to use: an agent needs current facts, news or links that are not on chain - 'what is "
-    "the BTC fee market saying today', 'recent TRON governance proposals', 'find the docs page "
+    "the ETH fee market saying today', 'recent ETH governance proposals', 'find the docs page "
     "for X'. Use it before web_fetch, then fetch the one URL that looks authoritative. "
-    "Do not use: for on-chain facts (use the BTC/XMR/ETH/TRON/Base/Polygon/BSC/Solana tools) or for content inside a "
+    "Do not use: for on-chain facts (use the ETH/Base/Polygon/BSC/Solana tools or evm_rpc/solana_rpc) or for content inside a "
     "CyberLibrary book (use cyberlibrary_fulltext_search). "
     "Provider: self-hosted SearXNG (Bing/Baidu/360/Sogou/Yandex/Marginalia) first, then Serper, "
     "Tavily and cn.bing RSS as automatic fallbacks. "
@@ -6754,7 +5986,7 @@ _WEB_SCREENSHOT_DESC = (
     "Returns: image content (image/jpeg) plus {url, final_url, title, width, height, bytes, "
     "engine, elapsed_ms, _metering}. Rendered by a real Chromium browser, robots.txt-respecting, "
     "SSRF-guarded, max 3MB per image. "
-    "Metered: uses the same shared free pool (10 free calls/day per IP shared by all twelve web tools), then 2 "
+    "Metered: uses the same shared free pool (10 free calls/day per IP shared by all seventeen web tools), then 2 "
     "credits per call over x402 - there is no API key; the 402 answer carries accepts[]."
 )
 _WEB_MAP_DESC = (
@@ -6774,8 +6006,8 @@ _WEB_FETCH_BATCH_DESC = (
     "(use web_map). "
     "Returns: {ok, count, ok_count, results:[{url, ok, final_url, status, title, engine, chars, "
     "snippet, error?}], took_ms, _metering}. Partial failures do not fail the whole call. "
-    "Metered: counts one call per URL against the shared web free bucket (50 URLs/day per IP "
-    "together with web_fetch), then 1 credit per URL over x402 - max 5 URLs per call, no API key."
+    "Metered: counts one call per URL against the shared free pool (10 free calls/day per IP "
+    "shared by every tool and edition), then 1 credit per URL over x402 - max 5 URLs per call, no API key."
 )
 _WEB_CRAWL_DESC = (
     "Crawl one site's same-host pages starting from a URL (depth 1-2, at most 20 pages) and return "
@@ -7644,7 +6876,7 @@ TREND_TOOL_SPECS = [
     ("crypto_trending",
      "Crypto attention and market context: CoinGecko trending coins, top markets, DeFi TVL and Fear & Greed. "
      "When to use: what is trending in crypto, which tokens are moving, risk appetite, TVL leaders. "
-     "Do not use: for on-chain settlement verification (use btc/xmr/eth/tron tools) or price charts. "
+     "Do not use: for on-chain settlement verification (use the eth_* tools, evm_rpc or solana_rpc) or price charts. "
      "Returns: {trending[], top_markets[], fear_greed, defi_tvl_top[], errors}.",
      {"type": "object", "properties": {
          "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
@@ -7707,7 +6939,7 @@ TOOLS.append(("solana_rpc",
 
 _OVERVIEW_TOOLS = {"list_chains", "chain_status", "robotbase_services",
                    "robotbase_capabilities"}
-_CHAIN_PREFIXES = ("btc_", "eth_", "tron_", "xmr_")
+_CHAIN_PREFIXES = ("eth_",)
 _TREND_BY_EDITION = {
     "web3": {"prediction_market_odds", "crypto_trending"},
     "dev": {"dev_trending"},
@@ -7717,7 +6949,7 @@ _TREND_BY_EDITION = {
 
 def _edition_keep(name):
     """Edition catalog filter: web tools are the common lead magnet in all three."""
-    if name.startswith(("ltc_", "zec_", "tron_")):
+    if name.startswith(("ltc_", "zec_", "tron_", "btc_", "xmr_")):
         return False
     if name == "broadcast_raw_transaction":
         # Compliance: never advertise a write/broadcast tool on the public read-only surface.
@@ -7878,27 +7110,17 @@ DISPLAY_GROUPS = [
     ("③ Overview & chain status", [
         "list_chains", "chain_status", "robotbase_services", "robotbase_capabilities",
     ]),
-    ("④ Bitcoin (BTC) — settlement verification & fees", [
-        "btc_get_mempool_state", "btc_get_fee_rates", "btc_get_transaction",
-        "btc_get_block", "btc_get_address", "btc_get_network_stats",
-    ]),
-    ("⑤ Ethereum (ETH) — settlement, fees and contract reads (external RPC)", [
+    ("④ Ethereum (ETH) — settlement, fees and contract reads (external RPC)", [
         "eth_get_block", "eth_read_contract", "eth_get_logs", "eth_get_transaction",
         "eth_get_account", "eth_get_fee_rates",
     ]),
-    ("⑥ Monero (XMR) — node, fee, transaction and payment proof", [
-        "xmr_get_recent_blocks", "xmr_get_block", "xmr_get_node_status",
-        "xmr_get_fee_rates", "xmr_get_mempool_state", "xmr_get_transaction",
-        "xmr_get_network_stats", "xmr_verify_payment", "xmr_get_output_distribution",
-        "xmr_merchant_report", "xmr_wallet_balance", "xmr_mining_profitability",
-    ]),
-    ("⑦ EVM chains (Base / Polygon / BSC) — JSON-RPC reads", [
+    ("⑤ EVM chains (Base / Polygon / BSC) — JSON-RPC reads", [
         "evm_rpc",
     ]),
-    ("⑧ Solana — JSON-RPC reads", [
+    ("⑥ Solana — JSON-RPC reads", [
         "solana_rpc",
     ]),
-    ("⑨ CyberLibrary — metered book corpus", [
+    ("⑦ CyberLibrary — metered book corpus", [
         "cyberlibrary_book_meta", "cyberlibrary_fulltext_search",
         "cyberlibrary_search_books", "cyberlibrary_search_passages",
         "cyberlibrary_semantic_search", "cyberlibrary_rag_context",
@@ -7971,37 +7193,12 @@ def _free_call_gate(consume=True):
         con.close()
 
 
-def _charge_xmr_key_once():
-    auth = getattr(_REQ, "authorization", "") or ""
-    if not auth.lower().startswith("bearer "):
-        raise PaymentRequired("Payment Required. Free allowance is %d calls/day per IP; "
-                              "send Authorization: Bearer <xmrcredits-key> or pay with x402." % FREE_CALLS_PER_DAY)
-    key = auth.split(None, 1)[1].strip()
-    req = urllib.request.Request("http://127.0.0.1:8099/v1/echo",
-        data=json.dumps({"request_id": "mcp-%d" % time.time_ns()}).encode(),
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + key}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            d = json.loads(r.read().decode())
-            return int(d.get("credits_remaining") or 0)
-    except urllib.error.HTTPError as e:
-        try: d = json.loads(e.read().decode() or "{}")
-        except Exception: d = {}
-        raise PaymentRequired("Payment Required. %s" % (d.get("error") or "xmr credits required"))
-
-
 def _call_after_free(name, fn, args):
-    if getattr(_REQ, "xmr_paid", False) or (getattr(_REQ, "authorization", "") or "").lower().startswith("bearer "):
-        rem = _charge_xmr_key_once()
-        out = fn(args or {})
-        if isinstance(out, dict):
-            out["_xmr"] = {"credits_remaining": rem, "charged_this_call": True}
-        return out
-    # x402 path
+    # x402 path — the only paid path (the retired XMR prepaid key is gone)
     payment = getattr(_REQ, "payment", None)
     if not payment or x402_pay is None or not x402_pay.enabled():
         raise PaymentRequired("Payment Required. Free allowance is %d calls/day per IP. "
-                              "Pay with x402 (USDC) or use an XMR prepaid key." % FREE_CALLS_PER_DAY)
+                              "Pay with x402 (USDC) on Base or Solana." % FREE_CALLS_PER_DAY)
     res = x402_pay.try_pay(name, payment)
     if not res.get("ok"):
         raise PaymentRequired(json.dumps({"reason": res.get("reason") or "invalid_payment"}, ensure_ascii=False))
@@ -8192,15 +7389,14 @@ def _edition_instructions():
     n = len(TOOLS)
     common = (" Every tool is a read-only query: none of them sign, trade, move funds or hold "
               "keys. Each IP gets 10 free calls/day shared across all tools and editions; past that, "
-              "calls settle in USDC over x402 or with an optional XMR prepaid key. x402 needs no "
-              "account; the credits dashboard supports Google/GitHub login. Every metered answer "
-              "carries its own _metering block.")
+              "calls settle in USDC on Base or Solana over x402. x402 needs no account, no API key "
+              "and no subscription. Every metered answer carries its own _metering block.")
     if EDITION == "web3":
-        return ("RobotBase Web3 is the on-chain verification, risk and market-intelligence surface "
-                "for Web3 agents: 71 read-only tools across ten live chains. BTC/LTC/XMR/ZEC are self-hosted; "
-                "ETH/TRON/Base/Solana/BSC/Polygon are read through managed external RPC. "
-                "TRON has 12 dedicated tron_* tools; Base/Polygon/BSC use evm_rpc; Solana uses solana_rpc. "
-                "All 17 web tools, prediction_market_odds and crypto_trending are included." + common)
+        return ("RobotBase Web3 is the on-chain verification and market-intelligence surface "
+                "for Web3 agents: %d read-only tools across five live chains. "
+                "ETH/Base/Polygon/BSC/Solana are read through managed external RPC (0 self-hosted). "
+                "ETH has 6 dedicated eth_* tools; Base/Polygon/BSC use evm_rpc; Solana uses solana_rpc. "
+                "All 17 web tools, prediction_market_odds and crypto_trending are included." % n + common)
     if EDITION == "dev":
         return ("RobotBase Dev is the developer-ecosystem surface for coding agents: "
                 "dev_trending (GitHub / Hugging Face / npm / PyPI / Hacker News), plus all 17 web "
@@ -8316,7 +7512,7 @@ def handle(msg):
 DOC_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RobotBase MCP · search the web, read any page, verify on-chain payments, pay per call</title>
-<meta name="description" content="One MCP endpoint for agents: search the web, read pages, verify on-chain payments. __TOOL_COUNT__ read-only tools across 10 live chains (BTC/LTC/XMR/ZEC self-hosted; ETH/TRON/Base/Polygon/BSC/Solana via external RPC). First 10 calls/day/IP free; then x402 USDC on Base or Solana or an optional XMR prepaid key.">
+<meta name="description" content="One MCP endpoint for agents: search the web, read pages, verify on-chain payments. __TOOL_COUNT__ read-only tools across 5 live chains (ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted). First 10 calls/day/IP free; then x402 USDC on Base or Solana.">
 <style>
 :root{--bg:#070a0f;--panel:#0f141c;--line:#1f2733;--text:#e8eef6;--muted:#8b98a9;--brand:#ff7a2f;--brand2:#ffc46b}
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
@@ -8351,8 +7547,8 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 </script>
 </head><body><div class="wrap">
 <h1>RobotBase MCP Server</h1>
-<div class="tag">MCP · 7 live chains · 2 self-hosted + 6 external RPC · web search + fetch · pay per call</div>
-<div class="sub">One MCP endpoint for agents to search the web, read any page, verify on-chain payments. x402 needs no API key; an optional XMR prepaid key is available at /credits. It bundles __TOOL_COUNT__ read-only tools across ten live chains: BTC / LTC / XMR / ZEC self-hosted, plus ETH / TRON / Base / Solana / BSC / Polygon through managed external RPC; the CyberLibrary public-domain book corpus; and seventeen generic web tools for search, fetch, screenshot, mapping, feeds, metadata, crawling, extraction, diffing and scheduled monitors. Every tool is read-only: none sign, trade, move funds or hold keys, and RobotBase operates no mining pool. Metered tools settle in USDC on Base or Solana from the caller's own wallet over x402 - there is no API key, no account and no subscription of any kind. RobotBase publishes no RPC endpoint of any kind: this MCP surface is the only read path.</div>
+<div class="tag">MCP · 5 live chains · 0 self-hosted + 5 external RPC · web search + fetch · pay per call</div>
+<div class="sub">One MCP endpoint for agents to search the web, read any page, verify on-chain payments. x402 needs no API key. It bundles __TOOL_COUNT__ read-only tools across five live chains: ETH / Base / Polygon / BSC / Solana through managed external RPC (0 self-hosted); the CyberLibrary public-domain book corpus; and seventeen generic web tools for search, fetch, screenshot, mapping, feeds, metadata, crawling, extraction, diffing and scheduled monitors. Every tool is read-only: none sign, trade, move funds or hold keys, and RobotBase operates no mining pool. Metered tools settle in USDC on Base or Solana from the caller's own wallet over x402 - there is no API key, no account and no subscription of any kind. RobotBase publishes no RPC endpoint of any kind: this MCP surface is the only read path.</div>
 
 <div class="card">
   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
@@ -8379,7 +7575,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
   <p class="muted">Verify from the command line:</p>
 <pre>curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
-       "params":{"name":"zec_get_pool_status","arguments":{}}}'</pre>
+       "params":{"name":"chain_status","arguments":{"chain":"eth"}}}'</pre>
 </div>
 
 <h2>All __TOOL_COUNT__ read-only tools</h2>
@@ -8387,19 +7583,16 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 <table><tr><th style="width:230px">Tool</th><th>What it returns</th></tr>__TOOLS_ROWS__</table>
 </div>
 
-<h2>Architecture</h2>
+<h2>Architecture (5 chains, 0 self-hosted)</h2>
 <div class="card"><pre>External AI agent ──HTTPS (Streamable HTTP)──► https://robotbase.cc/mcp
                                             │ Cloudflare Tunnel
                                             ▼
                       gateway (/mcp reverse proxy) ──► MCP tool service
-                        ├── BTC        full node RPC + electrs (address/tx index)
-                        ├── ETH        external RPC (Alchemy/Ankr, no local node)
-                        ├── XMR        monerod full node
-                        ├── TRON       external RPC (TronGrid, no local node)
-                        ├── Base       external RPC (Alchemy + publicnode fallback)
-                        ├── Polygon    external RPC (Alchemy + publicnode fallback)
-                        ├── BSC        external RPC (Alchemy + publicnode fallback)
-                        ├── Solana     external RPC (Alchemy + publicnode fallback)
+                        ├── ETH        managed external RPC (no local node)
+                        ├── Base       managed external RPC (no local node)
+                        ├── Polygon    managed external RPC (no local node)
+                        ├── BSC        managed external RPC (no local node)
+                        ├── Solana     managed external RPC (no local node)
                         └── gateway service aggregation (status pages / dashboards)</pre></div>
 
 <h2>Rate limits and privacy</h2>
@@ -8416,7 +7609,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 <div class="card">
   <p class="muted" style="margin-top:0">Fourteen additional tools serve Cyber Library, a public-domain
   book corpus (80,354 readable items across 23 languages) with clean Markdown mirrors and
-  chapter-level splitting. They run on the same credit balance as the risk tools, from one
+  chapter-level splitting. They run on the same credit balance as the web tools, from one
   endpoint and one x402 flow.</p>
 <ul style="margin:0;padding-left:20px">
 <li><code>cyberlibrary_catalog_index</code> / <code>cyberlibrary_language_shard</code> - languages, sizes, paginated book lists</li>
@@ -8438,7 +7631,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 
 <h2>Web tools (high-frequency)</h2>
 <div class="card">
-  <p class="muted" style="margin-top:0">Ten generic web tools give an agent current facts that are
+  <p class="muted" style="margin-top:0">Seventeen generic web tools give an agent current facts that are
   not on chain - same endpoint, same x402 flow:</p>
   <ul style="margin:0;padding-left:20px">
   <li><code>web_search</code> - ranked web results (title, URL, snippet, published date); automatic
@@ -8458,7 +7651,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 <h2 id="pricing">Pricing</h2>
 <div class="card"><div class="grid">
 <div><div class="muted">Free tier</div><div><b>10 calls/day/IP</b> shared by every tool and edition; catalog/overview tools stay free</div></div>
-<div><div class="muted">Metered: risk (2) + CyberLibrary (16) + Web (14)</div><div><b>10 free calls/day/IP shared by every tool and edition</b>; there is no separate web/library bucket. Past the shared pool, credits: retrieval 1-2, rag_context 10, semantic_search 8, cyberlibrary_search 6, full-text 5, web_search 1, web_fetch 1, web_screenshot 2, web_map 1, web_fetch_batch 1/URL, web_feed 1, web_metadata 1, web_crawl 3, web_crawl_async 3, web_extract 1, web_extract_schema 1, web_diff 1, web_act 3, web_monitor_set 1 (web_monitor_list/web_monitor_delete free)</div></div>
+<div><div class="muted">Metered: CyberLibrary (16) + Web (14)</div><div><b>10 free calls/day/IP shared by every tool and edition</b>; there is no separate web/library bucket. Past the shared pool, credits: retrieval 1-2, rag_context 10, semantic_search 8, cyberlibrary_search 6, full-text 5, web_search 1, web_fetch 1, web_screenshot 2, web_map 1, web_fetch_batch 1/URL, web_feed 1, web_metadata 1, web_crawl 3, web_crawl_async 3, web_extract 1, web_extract_schema 1, web_diff 1, web_act 3, web_monitor_set 1 (web_monitor_list/web_monitor_delete free)</div></div>
 <div><div class="muted">How you pay</div><div><b>x402</b> — USDC on Base, paid by the caller's own wallet</div></div>
 <div><div class="muted">Credit packs</div><div><b>10 credits / 0.10 USDC</b> · <b>100 credits / 1.00 USDC</b> — live terms in <code>accepts[]</code></div></div>
 </div>
@@ -8472,13 +7665,12 @@ of any 402 answer. Nothing is metered by surprise: every metered-tool answer car
 
 <h2>Example prompts</h2>
 <div class="card"><ul style="margin:0;padding-left:20px">
-<li>"What is the cheapest BTC fee right now?" → <code>btc_get_fee_rates</code></li>
-<li>"Did this txid actually confirm, and in which block?" → <code>btc_get_transaction</code></li>
-<li>"Is this TRON USDT transfer final?" → <code>tron_verify_usdt_transfer</code></li>
+<li>"What is the Ethereum fee market right now?" → <code>eth_get_fee_rates</code></li>
+<li>"Did this Ethereum txid actually confirm, and in which block?" → <code>eth_get_transaction</code></li>
 <li>"What is the current Base block number?" → <code>evm_rpc</code> with chain=base</li>
 <li>"What slot is Solana at?" → <code>solana_rpc</code> getSlot</li>
-<li>"Is the Monero node synced, and how deep is its txpool?" → <code>xmr_get_node_status</code></li>
-<li>"What is the BTC fee market saying today?" → <code>web_search</code>, then <code>web_fetch</code> on the best result</li>
+<li>"What are this address's ETH balance and nonce?" → <code>eth_get_account</code></li>
+<li>"What is the ETH fee market saying today?" → <code>web_search</code>, then <code>web_fetch</code> on the best result</li>
 <li>"Turn this article URL into clean markdown" → <code>web_fetch</code></li>
 </ul></div>
 
@@ -8514,842 +7706,7 @@ def docs_html():
                 .replace("__RISK_FREE__", str(RISK_FREE_PER_DAY)))
 
 
-def server_card():
-    desc = {n: d.split("【")[0].strip() for n, d, _s, _f in TOOLS}
-    return {
-        "name": "robotbase-mcp",
-        "title": "RobotBase MCP Server - search the web, read any page, verify on-chain "
-                       "payments, pay per call",
-        "version": SERVER_INFO["version"],
-        "description": "One MCP endpoint for agents to search the web, read any page, verify "
-                       "on-chain payments, and pay per call - no API keys. It is the verification and "
-                       "risk-intelligence layer for Web3 agents, as one read-only MCP "
-                       "endpoint. Four chains are live, each read from mainnet nodes we run ourselves: "
-                       "Bitcoin (fees, mempool state with a fee-rate histogram and RBF/CPFP feasibility, "
-                       "tx/block/address verification, optional raw-tx relay); Litecoin (Litecoin Core "
-                       "full node with txindex: fees, mempool state, transaction and block verification, "
-                       "network stats; no address index); Monero (node telemetry, dynamic "
-                       "fees, mempool, blocks, transaction lookup, ring-size output distribution, and "
-                       "cryptographic tx-proof payment verification); Zcash (all six shielded pools, "
-                       "shielded commitment-tree anchors, transaction checks, network and funding-stream "
-                       "stats). Base, Solana, BSC, Polygon, TRON and ETH are read through managed external RPC; "
-                       "BTC / LTC / XMR / ZEC are self-hosted. The live surface is Bitcoin, "
-                       "Litecoin, Monero and Zcash. x402 payments still settle in USDC on Base or "
-                       "Solana; that is a payment rail, not a data service - RobotBase does not serve Base "
-                       "or Solana chain data. RobotBase publishes "
-                       "no RPC endpoint of any kind. Verification tools are free; CyberLibrary and web tools "
-                       "include a daily free allowance, then x402 credits settled by the caller's "
-                       "own wallet. The same endpoint also bundles Cyber Library: 80,354 public-domain books across "
-                       "23 languages, with catalog, metadata, table-of-contents, chapter and full-book "
-                       "Markdown retrieval, plus catalog and full-text search - the sixteen cyberlibrary_* "
-                       "tools, metered on the same credit balance (full-text search costs 5 credits, "
-                       "retrieval 1-2). Thirteen high-frequency web tools are exposed on the same "
-                       "endpoint: web_search returns ranked web results (self-hosted SearXNG first; automatic "
-                       "fallback: Serper, Tavily, cn.bing RSS; cached up to 10 minutes), web_fetch "
-                       "returns readable markdown/text of one public URL (robots.txt-respecting, "
-                       "SSRF-guarded, no login/paywall bypass, provider fallback for pages blocked "
-                       "from this node, capped at 12000 characters), web_screenshot captures a "
-                       "real-browser JPEG of one page, web_map lists same-host URLs from the sitemap or "
-                       "homepage, web_fetch_batch triages up to five URLs in one call, web_feed returns RSS/Atom "
-                       "items, web_metadata returns Open Graph/Twitter/JSON-LD metadata, web_crawl "
-                       "crawls up to 20 same-host pages (sync), web_crawl_async submits crawl jobs with status/cancel, web_extract returns tables and JSON-LD as data, web_extract_schema returns named schema fields, web_diff reports page changes, "
-                       "and web_act drives a real browser (click/type/scroll) with optional XHR capture. "
-                       "Web tools have their own free daily allowance per IP (search 20; the other "
-                       "nine share 50) and are metered over the same x402 credit balance "
-                       "(web_search 1, web_fetch 1, web_screenshot 2, web_map 1, web_fetch_batch 1 "
-                       "per URL, web_feed 1, web_metadata 1, web_crawl 3, web_crawl_async 3, web_extract 1, web_extract_schema 1, web_diff 1, web_act 3, web_monitor_set 1 (web_monitor_list/web_monitor_delete free)). "
-                       "No API key, no account and no subscription are offered.",
-        "homepage": "https://robotbase.cc/mcp/docs",
-        "transport": {"type": "streamable-http", "url": "https://robotbase.cc/mcp"},
-        "endpoints": {
-            "tools": "https://robotbase.cc/mcp/tools",
-            "stats": "https://robotbase.cc/mcp/stats?hours=24",
-            "credits": "https://robotbase.cc/mcp/credits?payer=<address>",
-        },
-        "protocolVersion": PROTOCOL_VERSION,
-        "capabilities": {"tools": {"listChanged": False}},
-        "auth": {"type": "none", "optional": "x402 (USDC) for metered tools; optional XMR prepaid key at /credits; no account required for x402"},
-        "rateLimits": {"anonymous": "120/min per IP",
-                       "web_tools": "20/min per IP (separate from the 120/min overall limit)",
-                       "note": "no keyed tier exists"},
-        "tags": ["bitcoin", "litecoin", "monero", "zcash", "blockchain-data",
-                 "onchain", "verification", "mempool",
-                 "fees", "privacy-coins", "read-only", "mcp-server", "web3-agents",
-                 "books", "public-domain", "library", "full-text-search",
-                 "web-search", "web-fetch", "search", "fetch", "web-crawling", "screenshot", "sitemap", "web-map", "batch-fetch", "rss", "feed", "metadata", "ocr", "crawl", "structured-data", "browser-automation"],
-        "pricing": {"verification_tools": "free",
-                    "metered_tools": ("CyberLibrary library (16) + web (17): %d free calls/day "
-                                      "per IP, shared by every tool and edition; no separate web bucket for "
-                                      "web, then credits - retrieval 1-2, full-text 5, "
-                                      "web_search 1, web_fetch 1, web_screenshot 2, web_map 1, "
-                                      "web_fetch_batch 1 per URL, web_feed 1, web_metadata 1, "
-                                      "web_crawl 3, web_extract 1, web_act 3, cyberlibrary_search 6" % RISK_FREE_PER_DAY),
-                    "credits": {"10 credits": "0.10 USDC", "100 credits": "1.00 USDC"},
-                    "payment": "x402 (HTTP 402) in USDC on Base or Solana; credit packs 10 calls / 0.10 USDC and 100 calls / 1.00 USDC",
-                    "api_key": "not required for x402; optional XMR prepaid key at /credits", "subscription": "not offered",
-                    "top_up": TOPUP_URL},
-        "tools": [{"name": n, "description": desc[n]} for n, _d, _s, _f in _ordered_tools()],
-    }
-
-
-# ============================================================ 2026-09-27 三链扩展（BTC/XMR/ZEC）
-XMR_HELPER = os.environ.get("XMR_HELPER", "http://10.210.254.129:18085/rpc")
-XMR_ATOMIC = 1e12                     # 1 XMR = 10^12 原子单位
-XMR_FEE_PRIORITY_NAMES = ("default", "slow", "normal", "fast", "fastest")
-
-
-def _xmr_rpc(method, params=None, timeout=20):
-    """经只读 helper 调 monerod。helper 只放行白名单里的只读方法。"""
-    d = _http_json(XMR_HELPER, {"method": method, "params": params or {}}, timeout=timeout)
-    return (d or {}).get("result")
-
-
-def _xmr(h):
-    """把原子单位换算成 XMR（保留 12 位小数，去掉浮点噪声）。"""
-    try:
-        return round(int(h) / XMR_ATOMIC, 12)
-    except (TypeError, ValueError):
-        return None
-
-
-def _xmr_tip():
-    """返回 (末块高度, 末块头)。
-
-    ⚠️ monerod 的 `get_info.height` 与 `get_block_count.count` 返回的是**链长度**，
-    实测恒等于 `get_last_block_header.block_header.height + 1`（那个高度上的区块并不存在）。
-    对外报高度必须用区块头，否则会永远偏大 1。
-    """
-    lb = _xmr_rpc("get_last_block_header")
-    hdr = (lb or {}).get("block_header") or {}
-    if hdr.get("height") is not None:
-        return int(hdr["height"]), hdr
-    info = _xmr_rpc("get_info") or {}
-    h = info.get("height")
-    return (int(h) - 1 if h else None), {}
-
-
-def t_xmr_fee_rates():
-    """Monero 动态手续费：按优先级分档，直接来自我们自己的 monerod。"""
-    r = cached("xmr_fee", 15, lambda: _xmr_rpc("get_fee_estimate"))
-    if not r:
-        return {"available": False, "reason": "monerod helper RPC unreachable"}
-    fees = r.get("fees") or ([r["fee"]] if r.get("fee") else [])
-    tiers = []
-    for i, f in enumerate(fees):
-        tiers.append({"priority": XMR_FEE_PRIORITY_NAMES[i] if i < len(XMR_FEE_PRIORITY_NAMES)
-                      else "tier_%d" % (i + 1),
-                      "fee_per_kb_atomic": f, "fee_per_kb_xmr": _xmr(f)})
-    return {
-        "baseline_fee_per_kb_atomic": r.get("fee"),
-        "baseline_fee_per_kb_xmr": _xmr(r.get("fee")),
-        "quantization_mask": r.get("quantization_mask"),
-        "priority_tiers": tiers,
-        "how_to_read": ("tiers are in ascending priority order; a transaction pays "
-                        "fee_per_kb x its size in kB. Monero has no EIP-1559 style fee market - "
-                        "the median block is far below the size limit, so the baseline tier "
-                        "normally confirms in the next block."),
-        "network": "mainnet",
-        "source": "our monerod get_fee_estimate (read-only helper)",
-    }
-
-
-def t_xmr_mempool_state():
-    """Monero 内存池状态：待确认交易、字节量、手续费总量、积压时间。"""
-    raw = cached("xmr_pool", 10, lambda: _xmr_rpc("get_transaction_pool_stats"))
-    if not raw:
-        return {"available": False, "reason": "monerod helper RPC unreachable"}
-    # legacy 端点的负载嵌在 pool_stats 下
-    r = raw.get("pool_stats") or raw
-    txs = r.get("txs_total") or 0
-    oldest = r.get("oldest")
-    age = int(time.time() - oldest) if oldest else None
-    return {
-        "pending_txs": txs,
-        "bytes_total": r.get("bytes_total"),
-        "fee_total_atomic": r.get("fee_total"),
-        "fee_total_xmr": _xmr(r.get("fee_total")),
-        "oldest_pending_age_s": age,
-        "double_spends": r.get("num_double_spends"),
-        "failing": r.get("num_failing"),
-        "not_relayed": r.get("num_not_relayed"),
-        "tx_size_median_bytes": r.get("bytes_med"),
-        "tx_size_max_bytes": r.get("bytes_max"),
-        "congestion": ("clear" if txs < 50 else "busy" if txs < 500 else "heavy"),
-        "how_to_read": ("Monero blocks are effectively never full, so a non-zero pool usually means "
-                        "transactions waiting for the next 2-minute block, not a backlog."),
-        "source": "our monerod get_transaction_pool_stats (read-only helper)",
-    }
-
-
-def t_xmr_block(height=None, block_hash=None):
-    """按高度或哈希取一个 Monero 区块头。"""
-    if block_hash:
-        r = _xmr_rpc("get_block_header_by_hash", {"hash": str(block_hash).strip()})
-    else:
-        try:
-            h = int(height)
-        except (TypeError, ValueError):
-            return {"error": "provide either height (integer) or block_hash (64 hex chars)"}
-        r = _xmr_rpc("get_block_header_by_height", {"height": h})
-    b = (r or {}).get("block_header") or {}
-    if not b:
-        return {"found": False, "reason": "no block header returned"}
-    return {
-        "found": True,
-        "height": b.get("height"), "hash": b.get("hash"), "prev_hash": b.get("prev_hash"),
-        "timestamp": b.get("timestamp"),
-        "age_s": int(time.time() - b["timestamp"]) if b.get("timestamp") else None,
-        "tx_count": b.get("num_txes"), "reward_xmr": _xmr(b.get("reward")),
-        "difficulty": b.get("difficulty"), "block_weight": b.get("block_weight"),
-        "block_size_bytes": b.get("block_size"),
-        "major_version": b.get("major_version"), "minor_version": b.get("minor_version"),
-        "orphan": bool(b.get("orphan_status")),
-        "source": "our monerod block header (read-only helper)",
-    }
-
-
-def t_xmr_recent_blocks(limit=10):
-    """最近 N 个 Monero 区块头，用于看出块是否正常。"""
-    try:
-        n = max(1, min(50, int(limit or 10)))
-    except (TypeError, ValueError):
-        n = 10
-    tip, _hdr = cached("xmr_tip", 10, _xmr_tip)
-    if not tip:
-        return {"available": False, "reason": "monerod helper RPC unreachable"}
-    r = _xmr_rpc("get_block_headers_range",
-                 {"start_height": max(0, int(tip) - n + 1), "end_height": int(tip)})
-    hs = (r or {}).get("headers") or []
-    out = [{"height": b.get("height"), "hash": b.get("hash"), "timestamp": b.get("timestamp"),
-            "tx_count": b.get("num_txes"), "reward_xmr": _xmr(b.get("reward")),
-            "difficulty": b.get("difficulty"), "weight": b.get("block_weight")} for b in hs]
-    gaps = []
-    for a, b in zip(hs, hs[1:]):
-        if a.get("timestamp") and b.get("timestamp"):
-            gaps.append(b["timestamp"] - a["timestamp"])
-    return {
-        "tip_height": tip, "requested": n, "returned": len(out),
-        "avg_block_interval_s": round(sum(gaps) / len(gaps)) if gaps else None,
-        "target_interval_s": 120,
-        "blocks": list(reversed(out))[:n],
-        "source": "our monerod get_block_headers_range (read-only helper)",
-    }
-
-
-def t_xmr_transaction(txid):
-    """按 txid 查一笔 Monero 交易是否上链、进了哪个块、有多少确认。
-
-    刻意不返回金额与收发双方——那不是我们查不到，而是 Monero 协议本身就不公开。
-    """
-    t = str(txid or "").strip().lower()
-    if not re.fullmatch(r"[0-9a-f]{64}", t):
-        return {"error": "not a Monero transaction id (expected 64 hex chars)"}
-    r = _xmr_rpc("get_transactions", {"txs_hashes": [t], "decode_as_json": True})
-    txs = (r or {}).get("txs") or []
-    if not txs:
-        return {"found": False, "txid": t,
-                "note": "not found on the canonical chain or in our mempool"}
-    x = txs[0]
-    js = x.get("as_json")
-    try:
-        j = json.loads(js) if isinstance(js, str) else (js or {})
-    except Exception:  # noqa: BLE001
-        j = {}
-    vin = j.get("vin") or []
-    ring = None
-    if vin and isinstance(vin[0], dict) and isinstance(vin[0].get("key"), dict):
-        ring = len(vin[0]["key"].get("key_offsets") or []) or None
-    return {
-        "found": True, "txid": x.get("tx_hash") or t,
-        "confirmed": not x.get("in_pool"),
-        "in_mempool": bool(x.get("in_pool")),
-        "block_height": x.get("block_height"),
-        "block_timestamp": x.get("block_timestamp"),
-        "confirmations": x.get("confirmations"),
-        "double_spend_seen": bool(x.get("double_spend_seen")),
-        "size_bytes": len(x.get("as_hex") or "") // 2 or None,
-        "inputs": len(vin), "outputs": len(j.get("vout") or []),
-        "ring_size_per_input": ring,
-        "tx_version": j.get("version"), "unlock_time": j.get("unlock_time"),
-        "not_disclosed_by_protocol": ["amount", "sender address", "recipient address", "ring members"],
-        "how_to_read": ("Monero hides amount and both parties by design; only the recipient (or someone "
-                        "given the transaction key) can prove what was paid. This tool answers "
-                        "'is it mined and how deep', not 'how much and to whom'."),
-        "source": "our monerod get_transactions (read-only helper)",
-    }
-
-
-def t_xmr_network_stats():
-    """Monero 全网状态：算力、发行量、协议版本与下次硬分叉。"""
-    info = cached("xmr_info", 10, lambda: _xmr_rpc("get_info")) or {}
-    hf = cached("xmr_hf", 60, lambda: _xmr_rpc("hard_fork_info")) or {}
-    if not info:
-        return {"available": False, "reason": "monerod helper RPC unreachable"}
-    height, _hdr = _xmr_tip()
-    height = int(height or 0)
-    emission = cached("xmr_emission", 300, lambda: _xmr_rpc(
-        "get_coinbase_tx_sum", {"height": max(0, height - 720), "count": 720})) or {}
-    diff = info.get("difficulty") or 0
-    return {
-        "height": height,
-        "network_hashrate_hs": round(diff / 120) if diff else None,   # 目标出块 120 秒
-        "difficulty": diff,
-        "block_size_median": info.get("block_size_median"),
-        "block_size_limit": info.get("block_size_limit"),
-        "block_weight_median": info.get("block_weight_median"),
-        "block_weight_limit": info.get("block_weight_limit"),
-        "emission_last_720_blocks_xmr": _xmr(emission.get("emission_amount")),
-        "fees_last_720_blocks_xmr": _xmr(emission.get("fee_amount")),
-        "hard_fork_version": hf.get("version"),
-        "hard_fork_voting": hf.get("voting"),
-        "next_fork_earliest_height": hf.get("earliest_height"),
-        "fork_window": hf.get("window"),
-        "client_version": info.get("version"),
-        "mainnet": bool(info.get("mainnet")),
-        "source": "our monerod get_info + hard_fork_info + get_coinbase_tx_sum",
-    }
-
-
-def t_xmr_node_status():
-    """Monero node state straight from our monerod helper RPC."""
-    # 注意：缓存键 "xmr_info" 存的是 _xmr_rpc 的结果本体（不是 helper 的外层封装），
-    # t_xmr_network_stats 复用同一个键，两边形状必须一致，否则会互相污染。
-    r = cached("xmr_info", 10, lambda: _xmr_rpc("get_info")) or {}
-    if not r:
-        return {"available": False, "reason": "monerod helper RPC unreachable"}
-    tip, hdr = cached("xmr_tip", 10, _xmr_tip)
-    return {
-        # 对外一律报真实末块高度；monerod 的 self-reported height 是链长度（+1）
-        "height": tip if tip else r.get("height"),
-        "height_reported_by_get_info": r.get("height"),
-        "top_block_hash": hdr.get("hash"),
-        "target_height": r.get("target_height"),
-        "synced": bool(r.get("synchronized")) and not bool(r.get("busy_syncing")),
-        "status": r.get("status"),
-        "network": "mainnet" if r.get("mainnet") else "stagenet/testnet",
-        "difficulty": r.get("difficulty"),
-        "txpool_txs": r.get("tx_pool_size"),
-        "database_size_gb": round((r.get("database_size") or 0) / 1e9, 2),
-        "version": r.get("version"), "uptime_s": r.get("uptime"),
-        "incoming_connections": r.get("incoming_connections_count"),
-        "outgoing_connections": r.get("outgoing_connections_count"),
-        "block_size_limit": r.get("block_size_limit"),
-        "source": "our monerod get_info (helper RPC)",
-    }
-
-
-# ---------- XMR tx-proof payment verification (isolated RobotBase wallet RPC) ----------
-# 服务：9181 上 robotbase-xmr-wallet-rpc.service，独立端口 18091、独立凭据、独立空钱包。
-# 它只做一件事：按收款方提供的 tx key / tx proof 做密码学校验，不托管资金、不持有收款密钥。
-#
-# ⚠️ 两个必须记住的实现约束（都是踩过的坑）：
-#   1. monero-wallet-rpc 用 **HTTP Digest**，不是 Basic —— 用 Basic 永远 401。
-#   2. 它的 digest nonce **绑定在 TCP 连接上**：必须"同一条连接"先拿 401 挑战、
-#      再在同一连接上发认证请求。用 urllib 那种"发一次失败、再新开连接重试"的做法
-#      即使凭据完全正确也会一直 401。所以这里用 http.client.HTTPConnection 复用连接。
-XMR_WALLET_CFG = os.environ.get("RB_XMR_WALLET_CFG", "/opt/mcp/xmr_wallet.json")
-
-
-def _xmr_wallet_cfg():
-    try:
-        with open(XMR_WALLET_CFG, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:  # noqa: BLE001
-        return {"enabled": False}
-
-
-def _xmr_wallet_rpc(method, params=None, cfg=None):
-    """向 RobotBase 自己的 monero-wallet-rpc 发一次 JSON-RPC（自动完成 Digest 握手）。"""
-    cfg = cfg or _xmr_wallet_cfg()
-    if not cfg.get("enabled"):
-        raise RuntimeError("xmr wallet rpc not configured")
-    u = urllib.parse.urlparse(cfg["url"])
-    host, port, path = u.hostname, u.port or 80, u.path or "/json_rpc"
-    user, pw = cfg["user"], cfg["password"]
-    body = json.dumps({"jsonrpc": "2.0", "id": "0", "method": method,
-                       "params": params or {}}).encode()
-    conn = http.client.HTTPConnection(host, port, timeout=int(cfg.get("timeout", 30)))
-    try:
-        # 第一次：拿 401 挑战（nonce 与这条连接绑定）
-        conn.request("POST", path, body, {"Content-Type": "application/json",
-                                          "Content-Length": str(len(body))})
-        r = conn.getresponse()
-        r.read()
-        if r.status == 200:                     # 未启用鉴权时直接返回
-            pass
-        chal = r.getheader("WWW-Authenticate") or ""
-        if r.status != 401:
-            raise RuntimeError("wallet rpc unexpected status %s" % r.status)
-        m = re.search(r'realm="?([^",]+)"?', chal)
-        n = re.search(r'nonce="?([^",]+)"?', chal)
-        q = re.search(r'qop="?([^",]+)"?', chal)
-        realm, nonce, qop = (m.group(1) if m else ""), (n.group(1) if n else ""), (q.group(1) if q else "auth")
-        ha1 = hashlib.md5(("%s:%s:%s" % (user, realm, pw)).encode()).hexdigest()
-        ha2 = hashlib.md5(("POST:%s" % path).encode()).hexdigest()
-        cnonce = hashlib.sha1(os.urandom(16)).hexdigest()[:16]
-        nc = "00000001"
-        resp = hashlib.md5(("%s:%s:%s:%s:%s:%s" % (ha1, nonce, nc, cnonce, qop, ha2)).encode()).hexdigest()
-        auth = ('Digest username="%s", realm="%s", nonce="%s", uri="%s", cnonce="%s", nc=%s, '
-                'qop=%s, response="%s", algorithm=MD5') % (user, realm, nonce, path, cnonce, nc, qop, resp)
-        # 第二次：**同一条连接**发认证请求
-        conn.request("POST", path, body, {"Content-Type": "application/json",
-                                          "Authorization": auth,
-                                          "Content-Length": str(len(body))})
-        r2 = conn.getresponse()
-        raw = r2.read()
-        if r2.status != 200:
-            raise RuntimeError("wallet rpc auth failed (HTTP %s)" % r2.status)
-        d = json.loads(raw or b"{}")
-        if d.get("error"):
-            raise RuntimeError(str(d["error"].get("message") or d["error"])[:200])
-        return d.get("result") or {}
-    finally:
-        conn.close()
-
-
-
-# ============ 2026-10-18: XMR view-key reconciliation（独立扫描钱包 RPC，9181:18092） ============
-# 只读：view key 只能看、不能花。一次性只读钱包在内存盘 /tmp 目录创建，扫描完关闭，
-# 由 9181 上的 rb-scan-wallet-cleanup.timer 在 15 分钟内兜底删除。
-XMR_SCAN_CFG = os.environ.get("RB_XMR_SCAN_CFG", "/opt/mcp/xmr_scan_wallet.json")
-_xmr_scan_lock = threading.Lock()
-_XMR_ADDR_RE = re.compile(r"[1-9A-HJ-NP-Za-km-z]{95,106}")
-_XMR_HEX64_RE = re.compile(r"[0-9a-fA-F]{64}")
-
-
-def _xmr_scan_cfg():
-    try:
-        with open(XMR_SCAN_CFG, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:  # noqa: BLE001
-        return {"enabled": False}
-
-
-def _xmr_scan_rpc(method, params=None, timeout=None):
-    cfg = _xmr_scan_cfg()
-    if not cfg.get("enabled"):
-        raise RuntimeError("xmr scan wallet rpc not configured")
-    if timeout:
-        cfg = dict(cfg)
-        cfg["timeout"] = int(timeout)
-    return _xmr_wallet_rpc(method, params or {}, cfg=cfg)
-
-
-# ---- 2026-10-19 fix (全量扫描 P1): 校验 view key 是否真的属于该地址 ----
-# monero-wallet-rpc 的 generate_from_keys 会接受不匹配的 address/viewkey，并把请求里的
-# address 原样回显；只比较 get_address 无法发现密钥错误。这里用 ed25519 公钥派生做密码学
-# 比对：标准地址 view_pub = a*G；子地址 view_pub = a*D（D 为地址里的 spend_pub）。
-_MONERO_P = 2 ** 255 - 19
-_MONERO_D = (-121665 * pow(121666, _MONERO_P - 2, _MONERO_P)) % _MONERO_P
-_MONERO_BX = 15112221349535400772501151409588531511454012693041857206046113283949847762202
-_MONERO_BY = 46316835694926478169428394003475163141307993866256225615783033603165251855960
-_MONERO_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-_MONERO_B58I = {c: i for i, c in enumerate(_MONERO_B58)}
-_MONERO_DEC = {2: 1, 3: 2, 5: 3, 6: 4, 7: 5, 9: 6, 10: 7}
-
-
-def _monero_b58_decode(s):
-    try:
-        out = b""
-        i = 0
-        while i + 11 <= len(s):
-            num = 0
-            for c in s[i:i + 11]:
-                num = num * 58 + _MONERO_B58I[c]
-            out += num.to_bytes(8, "big")
-            i += 11
-        rem = s[i:]
-        if rem:
-            num = 0
-            for c in rem:
-                num = num * 58 + _MONERO_B58I[c]
-            size = _MONERO_DEC.get(len(rem))
-            if size is None:
-                return None
-            out += num.to_bytes(size, "big")
-        return out
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def _monero_add(p1, p2):
-    x1, y1 = p1
-    x2, y2 = p2
-    t = _MONERO_D * x1 * x2 * y1 * y2 % _MONERO_P
-    x3 = (x1 * y2 + y1 * x2) * pow(1 + t, _MONERO_P - 2, _MONERO_P) % _MONERO_P
-    y3 = (y1 * y2 + x1 * x2) * pow(1 - t, _MONERO_P - 2, _MONERO_P) % _MONERO_P
-    return (x3, y3)
-
-
-def _monero_mul(k, pt):
-    r = (0, 1)
-    q = pt
-    while k:
-        if k & 1:
-            r = _monero_add(r, q)
-        q = _monero_add(q, q)
-        k >>= 1
-    return r
-
-
-def _monero_encode(pt):
-    x, y = pt
-    b = bytearray(y.to_bytes(32, "little"))
-    b[31] |= (x & 1) << 7
-    return bytes(b)
-
-
-def _monero_view_key_matches(address, view_key):
-    """True 匹配 / False 不匹配 / None 无法判断（交给旧逻辑）。"""
-    try:
-        data = _monero_b58_decode(address)
-        if not data or len(data) not in (69, 77):
-            return None
-        net = data[0]
-        if net not in (0x12, 0x13, 0x2a, 0x2b):
-            return None
-        spend_pub, view_pub = data[1:33], data[33:65]
-        a = int.from_bytes(bytes.fromhex(view_key), "little")
-        if _monero_encode(_monero_mul(a, (_MONERO_BX, _MONERO_BY))) == view_pub:
-            return True
-        if net in (0x2a, 0x2b):
-            y = int.from_bytes(spend_pub, "little") & ((1 << 255) - 1)
-            x2 = (y * y - 1) * pow(_MONERO_D * y * y + 1, _MONERO_P - 2, _MONERO_P) % _MONERO_P
-            x = pow(x2, (_MONERO_P + 3) // 8, _MONERO_P)
-            if (x * x - x2) % _MONERO_P:
-                x = x * pow(2, (_MONERO_P - 1) // 4, _MONERO_P) % _MONERO_P
-            if (x * x - x2) % _MONERO_P:
-                return None
-            if (x & 1) != ((spend_pub[31] >> 7) & 1):
-                x = _MONERO_P - x
-            if _monero_encode(_monero_mul(a, (x, y))) == view_pub:
-                return True
-        return False
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def _xmr_open_view_wallet(address, view_key, restore_height):
-    name = "rbscan_%d_%s" % (int(time.time()), os.urandom(3).hex())
-    _xmr_scan_rpc("generate_from_keys", {
-        "filename": name, "address": address, "viewkey": view_key,
-        "restore_height": int(restore_height), "password": "",
-    }, timeout=90)
-    return name
-
-
-def _xmr_close_scan_wallet():
-    try:
-        _xmr_scan_rpc("close_wallet", {}, timeout=10)
-    except Exception:  # noqa: BLE001
-        pass
-
-
-def _xmr_bj_date(ts):
-    try:
-        return time.strftime("%Y-%m-%d", time.gmtime(int(ts) + 8 * 3600))
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def t_xmr_merchant_report(args):
-    """按地址 + view key 汇总时间窗内的收款流水（一次性只读钱包，1–30 天）。"""
-    a = args or {}
-    address = str(a.get("address") or "").strip()
-    view_key = str(a.get("view_key") or "").strip()
-    if not _XMR_ADDR_RE.fullmatch(address):
-        return {"error": "not a Monero address (expected a 95-106 char base58 address)"}
-    if not _XMR_HEX64_RE.fullmatch(view_key):
-        return {"error": "view_key must be 64 hex chars (it can read, never spend)"}
-    _vk_match = _monero_view_key_matches(address, view_key)
-    if _vk_match is False:
-        return {"error": "view_key_mismatch",
-                "detail": "the supplied view key does not belong to this address",
-                "complete": False, "_no_charge": True}
-    try:
-        days = int(a.get("period_days") or 7)
-    except (TypeError, ValueError):
-        days = 7
-    days = max(1, min(days, 30))
-    include_pending = bool(a.get("include_pending", True))
-    try:
-        limit = int(a.get("limit") or 500)
-    except (TypeError, ValueError):
-        limit = 500
-    limit = max(1, min(limit, 2000))
-
-    tip = _xmr_tip()[0]
-    if not tip:
-        return {"error": "node_unreachable", "detail": "cannot read chain tip"}
-    restore = max(0, tip - days * 720)          # 2 min/block → 720 blocks/day
-
-    if not _xmr_scan_lock.acquire(timeout=15):
-        return {"error": "busy", "detail": "another view-key scan is running; retry in ~15s"}
-    try:
-        _xmr_open_view_wallet(address, view_key, restore)
-        budget = int(min(150, 25 + days * 5))
-        _xmr_scan_rpc("refresh", {}, timeout=budget)
-        cur = (_xmr_scan_rpc("get_height", {}, timeout=20) or {}).get("height")
-        r = _xmr_scan_rpc("get_transfers", {"in": True, "out": False,
-                                            "pending": include_pending,
-                                            "failed": False, "pool": include_pending},
-                          timeout=60)
-        if not isinstance(r, dict):
-            return {"error": "get_transfers_failed"}
-        raw = (r.get("in") or []) + (r.get("pool") or [])
-        raw.sort(key=lambda x: (x.get("height") or 0, x.get("timestamp") or 0))
-        rows, per_day, per_day_n = [], {}, {}
-        total = 0.0
-        for t in raw:
-            amt = _xmr(t.get("amount", 0)) or 0.0
-            ts = t.get("timestamp") or 0
-            d = _xmr_bj_date(ts)
-            h = t.get("height") or 0
-            conf = max(0, tip - h + 1) if h else None
-            total += amt
-            per_day[d] = per_day.get(d, 0.0) + amt
-            per_day_n[d] = per_day_n.get(d, 0) + 1
-            if len(rows) < limit:
-                rows.append({"txid": t.get("txid"), "amount": round(amt, 12), "height": h,
-                             "date": d, "timestamp": ts, "confirmations": conf,
-                             "unlocked": not bool(t.get("locked")), "pending": h == 0})
-        counts = {}
-        for t in raw:
-            v = _xmr(t.get("amount", 0)) or 0.0
-            counts[v] = counts.get(v, 0) + 1
-        top_amounts = [{"amount": round(k, 12), "count": v}
-                       for k, v in sorted(counts.items(), key=lambda kv: -kv[1])[:5]]
-        complete = bool(cur and cur >= tip)
-        return {
-            "address": _mask(address),
-            "period_days": days,
-            "window": {"from_height": restore, "to_height": tip,
-                       "scanned_to_height": cur, "complete": complete},
-            "tx_count": len(raw),
-            "received_total_xmr": round(total, 12),
-            "daily": [{"date": d, "tx_count": per_day_n[d],
-                       "amount_xmr": round(per_day[d], 12)} for d in sorted(per_day)],
-            "top_amounts": top_amounts,
-            "transfers": rows,
-            "truncated": len(raw) > len(rows),
-            "summary": "%d payments in the last %d days, %s XMR total (%s)" % (
-                len(raw), days, round(total, 12),
-                "full scan" if complete else "partial scan; retry to complete"),
-            "note": ("View key is used once, in a single-use view-only wallet on the node's tmpfs; "
-                     "it can read but never spend, and the wallet is removed automatically. "
-                     "If the scan budget is hit the partial result is returned with complete=false; "
-                     "call again to continue from a fresh scan."),
-        }
-    except Exception as exc:  # noqa: BLE001
-        return {"error": "scan_failed", "detail": str(exc)[:200]}
-    finally:
-        _xmr_close_scan_wallet()
-        _xmr_scan_lock.release()
-
-
-def t_xmr_wallet_balance(args):
-    """按地址 + view key 读取余额（total/unlocked/pending），可指定回扫窗口。"""
-    a = args or {}
-    address = str(a.get("address") or "").strip()
-    view_key = str(a.get("view_key") or "").strip()
-    if not _XMR_ADDR_RE.fullmatch(address):
-        return {"error": "not a Monero address (expected a 95-106 char base58 address)"}
-    if not _XMR_HEX64_RE.fullmatch(view_key):
-        return {"error": "view_key must be 64 hex chars (it can read, never spend)"}
-    _vk_match = _monero_view_key_matches(address, view_key)
-    if _vk_match is False:
-        return {"error": "view_key_mismatch",
-                "detail": "the supplied view key does not belong to this address",
-                "complete": False, "_no_charge": True}
-    try:
-        days = int(a.get("lookback_days") or 30)
-    except (TypeError, ValueError):
-        days = 30
-    days = max(1, min(days, 3650))
-    tip = _xmr_tip()[0]
-    if not tip:
-        return {"error": "node_unreachable", "detail": "cannot read chain tip"}
-    restore = max(0, tip - days * 720)
-    if not _xmr_scan_lock.acquire(timeout=15):
-        return {"error": "busy", "detail": "another view-key scan is running; retry in ~15s"}
-    try:
-        _xmr_open_view_wallet(address, view_key, restore)
-        try:
-            got = (_xmr_scan_rpc("get_address", {"account_index": 0}, timeout=20) or {}).get("address")
-            if got and str(got).strip() != address.strip():
-                return {"error": "view_key_mismatch",
-                        "detail": ("the supplied view key does not belong to this address "
-                                   "(wallet returned a different address)"),
-                        "complete": False, "_no_charge": True}
-        except Exception:  # noqa: BLE001
-            pass
-        budget = int(min(150, 25 + days * 2))
-        _xmr_scan_rpc("refresh", {}, timeout=budget)
-        cur = (_xmr_scan_rpc("get_height", {}, timeout=20) or {}).get("height")
-        bal = _xmr_scan_rpc("get_balance", {"account_index": 0}, timeout=20) or {}
-        complete = bool(cur and cur >= tip)
-        return {
-            "address": _mask(address),
-            "lookback_days": days,
-            "scanned_to_height": cur, "chain_tip": tip, "complete": complete,
-            "balance_xmr": _xmr(bal.get("balance", 0)),
-            "unlocked_xmr": _xmr(bal.get("unlocked_balance", 0)),
-            "pending_xmr": round((_xmr(bal.get("balance", 0)) or 0)
-                                 - (_xmr(bal.get("unlocked_balance", 0)) or 0), 12),
-            "note": ("View key is used once in a single-use view-only wallet; it can read, never spend. "
-                     "Balance is accurate only for the scanned window; if complete=false, "
-                     "increase lookback_days or retry."),
-        }
-    except Exception as exc:  # noqa: BLE001
-        return {"error": "scan_failed", "detail": str(exc)[:200]}
-    finally:
-        _xmr_close_scan_wallet()
-        _xmr_scan_lock.release()
-
-
-def t_xmr_mining_profitability(args):
-    """矿工收益测算：算力/功耗/电价 → 日/月净收益、盈亏平衡电价与回本天数。"""
-    a = args or {}
-    hs = a.get("hashrate_hs")
-    if hs is None and a.get("hashrate_khs") is not None:
-        try:
-            hs = float(a.get("hashrate_khs")) * 1000.0
-        except (TypeError, ValueError):
-            hs = None
-    if hs is None and a.get("hashrate_mhs") is not None:
-        try:
-            hs = float(a.get("hashrate_mhs")) * 1e6
-        except (TypeError, ValueError):
-            hs = None
-    try:
-        hs = float(hs)
-    except (TypeError, ValueError):
-        return {"error": "provide hashrate_hs (or hashrate_khs / hashrate_mhs)"}
-    if hs <= 0:
-        return {"error": "hashrate must be > 0"}
-
-    def _f(k):
-        v = a.get(k)
-        try:
-            return float(v) if v is not None and v != "" else None
-        except (TypeError, ValueError):
-            return None
-
-    watts = _f("power_watts")
-    price_kwh = _f("power_cost_kwh")
-    xmr_price = _f("xmr_price_usd")
-    hw_cost = _f("hardware_cost_usd")
-    fee_pct = max(0.0, min(_f("service_fee_percent") or 0.0, 100.0))
-
-    tip, hdr = _xmr_tip()
-    diff = (hdr or {}).get("difficulty")
-    if not diff:
-        info = _xmr_rpc("get_info") or {}
-        diff = info.get("difficulty")
-    if not diff:
-        return {"error": "network_data_unavailable", "detail": "cannot read difficulty"}
-    net_hash = float(diff) / 120.0
-    reward = 0.6                                  # 门罗尾部通胀（2022-06 起）
-    share = hs / net_hash
-    gross_day = 720.0 * reward * share * (1 - fee_pct / 100.0)
-    gross_month = gross_day * 30
-
-    out = {
-        "hashrate_hs": hs,
-        "service_fee_percent": fee_pct,
-        "network": {"chain_height": tip, "network_hashrate_hs": round(net_hash, 2),
-                    "block_reward_xmr": reward, "blocks_per_day": 720,
-                    "your_share_of_network": share},
-        "gross_xmr": {"per_day": round(gross_day, 8), "per_month": round(gross_month, 6)},
-    }
-    if watts is not None:
-        kwh_day = watts * 24.0 / 1000.0
-        out["power"] = {"watts": watts, "kwh_per_day": round(kwh_day, 4),
-                        "kwh_per_month": round(kwh_day * 30, 3)}
-        if price_kwh is not None:
-            cost_day = kwh_day * price_kwh
-            out["power"]["cost_per_day"] = round(cost_day, 4)
-            out["power"]["cost_per_month"] = round(cost_day * 30, 2)
-            out["breakeven_xmr_price_usd"] = round(cost_day / gross_day, 4) if gross_day > 0 else None
-            if xmr_price is not None and gross_day > 0:
-                rev_day = gross_day * xmr_price
-                net_day = rev_day - cost_day
-                out["usd"] = {"xmr_price_usd": xmr_price,
-                              "revenue_per_day": round(rev_day, 4),
-                              "net_per_day": round(net_day, 4),
-                              "net_per_month": round(net_day * 30, 2)}
-                out["profitable"] = net_day > 0
-                if hw_cost and net_day > 0:
-                    out["roi_days"] = round(hw_cost / net_day, 1)
-                out["breakeven_electricity_usd_per_kwh"] = round(
-                    gross_day * xmr_price / kwh_day, 4)
-    if xmr_price is None:
-        out["note"] = ("add xmr_price_usd / power_watts / power_cost_kwh for USD net profit "
-                       "and break-even electricity price")
-    out["summary"] = ("network %s H/s, block reward %s XMR: your %s H/s is %s of network, "
-                      "~%s XMR/day (~%s XMR/month)" % (
-                          round(net_hash, 2), reward, hs, "%.3e" % share,
-                          round(gross_day, 8), round(gross_month, 6)))
-    return out
-
-
-def t_xmr_verify_payment(txid, address, tx_key=None, signature=None, message=None):
-    """用收款方提供的 tx key 或 tx proof，校验一笔 Monero 付款。
-
-    这不是"我们索引了门罗链"——门罗的金额与收发双方在协议层就不可见。
-    这里做的是：收款方把只有他能提供的凭据交给我们，我们用密码学替他验一次。
-    """
-    t = str(txid or "").strip().lower()
-    if not re.fullmatch(r"[0-9a-f]{64}", t):
-        return {"error": "not a Monero transaction id (expected 64 hex chars)"}
-    addr = str(address or "").strip()
-    if not re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{95,106}", addr):
-        return {"error": "not a Monero address (expected a 95-106 char base58 address)"}
-    if not (tx_key or signature):
-        return {"error": "provide either tx_key (from your own wallet) or a tx proof signature",
-                "how_to": ("Receive with Monero: in your wallet run 'get_tx_key <txid>' to obtain the tx key, "
-                           "or 'get_tx_proof <txid> <address>' to obtain a signature. Both are safe to share - "
-                           "they prove this one payment and cannot be used to spend or to scan other payments.")}
-    try:
-        if tx_key:
-            r = _xmr_wallet_rpc("check_tx_key", {"txid": t, "tx_key": str(tx_key).strip(), "address": addr})
-            mode = "check_tx_key"
-        else:
-            p = {"txid": t, "address": addr, "signature": str(signature).strip()}
-            if message:
-                p["message"] = str(message)
-            r = _xmr_wallet_rpc("check_tx_proof", p)
-            mode = "check_tx_proof"
-    except Exception as exc:  # noqa: BLE001
-        msg = str(exc)
-        low = msg.lower()
-        # 2026-10-19 (QA P2-13): a rejected proof is not "wallet rpc unavailable".
-        if any(k in low for k in ("tx key", "tx_key", "signature", "proof", "wrong", "mismatch",
-                                  "invalid", "failed")):
-            return {"ok": False, "verified": False, "txid": t, "address": addr,
-                    "error": "proof_check_failed",
-                    "detail": msg[:200],
-                    "how_to_read": ("The transaction key / proof does not match this transaction and "
-                                    "address. Re-run get_tx_key / get_tx_proof for THIS txid and address.")}
-        return {"ok": False, "txid": t, "error": "wallet rpc unavailable: %s" % msg[:160]}
-    conf = r.get("confirmations")
-    received = r.get("received")
-    good = isinstance(conf, int) and conf > 0 and isinstance(received, int) and received > 0
-    out = {
-        "ok": True, "verified": bool(good), "mode": mode, "txid": t, "address": addr,
-        "confirmations": conf,
-        "received_atomic": received,
-        "received_xmr": round(received / XMR_ATOMIC, 12) if isinstance(received, int) else None,
-        "in_pool": r.get("in_pool"),
-        "how_to_read": ("verified=true means this transaction really pays this address the amount shown. "
-                        "A false confirmations / zero received means the tx key or proof does not match this "
-                        "address and transaction."),
-        "source": "RobotBase's own monero-wallet-rpc doing a cryptographic tx-proof check (read-only)",
-    }
-    if not good:
-        out["note"] = ("the proof material does not confirm this payment for this address "
-                       "(wrong tx key, wrong address, or the transaction is not yet mined)")
-    return out
+# 2026-12-15：XMR 节点 / helper / 钱包 RPC / tx-proof / view-key 代码随 9381 退役移除。
 
 
 # ============================================================ 2026-10-16 TRON 节点工具面
@@ -10301,32 +8658,6 @@ def t_zec_transaction(txid):
 # 原则：**优先加深已有工具，只在出现新动词时才加工具**——tools/list 是真实上下文成本。
 
 
-def t_btc_get_network_stats():
-    """BTC 全网与节点状态：难度、算力、链上吞吐、节点版本与索引状态。"""
-    def build():
-        ni = btc_rpc("getnetworkinfo") or {}
-        ct = btc_rpc("getchaintxstats", []) or {}
-        mi = btc_rpc("getmempoolinfo") or {}
-        out = {"chain": "BTC",
-               "difficulty": btc_rpc("getdifficulty"),
-               "network_hashrate_hs": btc_rpc("getnetworkhashps"),
-               "chain_tx_count_total": ct.get("txcount"),
-               "tx_rate_per_s": round(ct.get("txrate"), 3) if ct.get("txrate") else None,
-               "window_blocks": None, "window_tx_count": ct.get("window_tx_count"),
-               "protocol_version": ni.get("protocolversion"),
-               "client": ni.get("subversion"),
-               "connections": ni.get("connections"),
-               "relay_fee_btc_kvb": ni.get("relayfee"),
-               "mempool_txs": mi.get("size"),
-               "uptime_s": btc_rpc("uptime"),
-               "source": "our own bitcoind getdifficulty + getnetworkhashps + getchaintxstats + getnetworkinfo"}
-        try:
-            idx = btc_rpc("getindexinfo") or {}
-            out["indexes"] = {k: bool(v.get("synced")) for k, v in idx.items()}
-        except Exception:  # noqa: BLE001
-            out["indexes"] = None
-        return out
-    return cached("btc_netstats", 30, build)
 
 
 def t_eth_get_logs(from_block=None, to_block=None, address=None, topic0=None, limit=50):
@@ -10429,77 +8760,6 @@ def t_eth_get_block(height=None, block_hash=None):
             "base_fee_gwei": round(_eth_int(b.get("baseFeePerGas"), 0) / 1e9, 6) if b.get("baseFeePerGas") else None,
             "miner": b.get("miner"), "size_bytes": _eth_int(b.get("size")),
             "source": "our ETH RPC (external RPC) (eth_getBlockByNumber / eth_getBlockByHash)"}
-
-
-def t_xmr_get_output_distribution(from_height=None, to_height=None):
-    """Monero 输出分布（ring size / 匿名集规模）。
-
-    ⚠️ 诚实边界：monerod 的输出分布数据**滞后链尖约 5,000 块**（实测 tip-100 取不到、tip-5000 可以），
-    所以这里默认查询"链尖往回 5,000–5,010 块"这段，并明确回报实际高度。
-    """
-    info = cached("xmr_info", 10, lambda: _xmr_rpc("get_info")) or {}
-    # 2026-10-19 (QA P2-14): get_info.height is chain length (+1); use the real tip.
-    tip, _hdr = cached("xmr_tip", 10, _xmr_tip)
-    if not tip:
-        tip = int(info.get("height") or 0) - 1
-    if not tip:
-        return {"available": False, "reason": "monerod helper RPC unreachable"}
-    tip = int(tip)
-    try:
-        fr = int(from_height) if from_height is not None else None
-        to = int(to_height) if to_height is not None else None
-    except (TypeError, ValueError):
-        return {"error": "from_height / to_height must be integers"}
-    if fr is None or to is None:
-        # The distribution lags the tip by a node-dependent amount (it is ~102 blocks
-        # today, historically ~5,000). Probe backwards instead of hard-coding a lag.
-        r, fr, to = None, None, None
-        lag = 200
-        while lag <= 8000:
-            _to = tip - lag
-            try:
-                _r = _xmr_rpc("get_output_distribution",
-                              {"amounts": [0], "from_height": _to - 10, "to_height": _to,
-                               "cumulative": False, "binary": False}, timeout=40)
-            except Exception:  # noqa: BLE001
-                _r = None
-            dists = (_r or {}).get("distributions") or []
-            if dists and (dists[0].get("distribution") or []):
-                r, fr, to = _r, _to - 10, _to
-                break
-            lag *= 2
-        if r is None:
-            return {"available": False, "tip": tip,
-                    "reason": "monerod returned no output distribution in the last 8,000 blocks"}
-    else:
-        if to < fr:
-            return {"error": "to_height must be >= from_height"}
-        if to - fr > 1000:
-            return {"error": "range too wide (max 1000 blocks per call)"}
-        r = _xmr_rpc("get_output_distribution",
-                     {"amounts": [0], "from_height": fr, "to_height": to,
-                      "cumulative": False, "binary": False}, timeout=40)
-    dists = (r or {}).get("distributions") or []
-    if not dists:
-        return {"available": False, "tip": tip, "requested": {"from": fr, "to": to},
-                "reason": ("monerod returned no distribution for this range - the distribution data lags the "
-                           "chain tip by roughly 5,000 blocks; try a range further back")}
-    d = dists[0]
-    dist = d.get("distribution") or []
-    return {
-        "tip_height": tip,
-        "queried_range": {"from": fr, "to": to},
-        "data_lags_tip_by_blocks": tip - int(d.get("start_height") or fr),
-        "start_height": d.get("start_height"),
-        "outputs_before_start": d.get("base"),
-        "distribution": dist,
-        "largest_bucket_index": (max(range(len(dist)), key=lambda i: dist[i]) if dist else None),
-        "how_to_read": ("monerod reports how many spendable outputs fall into each ring-size bucket at that "
-                        "height; a larger tail means a bigger anonymity set for the largest ring size. "
-                        "Values are raw counts from our own monerod - we do not reinterpret them into a "
-                        "'privacy score'."),
-        "source": "our monerod get_output_distribution (binary:false) via the read-only helper",
-    }
 
 
 def t_zec_get_treestate(block_hash=None, height=None):
@@ -10979,8 +9239,8 @@ def _llms_text():
              "",
              "Endpoint: %s/mcp" % base,
              "Tools: %d" % len(TOOLS),
-             "Transport: MCP Streamable HTTP (2025-06-18), stateless; x402 needs no API key or account, optional XMR prepaid key at /credits.",
-             "Metering: one shared 10 free calls/day/IP across every tool and edition; beyond that x402 USDC on Base or Solana, or an optional XMR prepaid key.",
+             "Transport: MCP Streamable HTTP (2025-06-18), stateless; x402 needs no API key or account.",
+             "Metering: one shared 10 free calls/day/IP across every tool and edition; beyond that x402 USDC on Base or Solana.",
              "",
              "## Tools", ""]
     for name, desc, *_ in TOOLS:
@@ -11009,20 +9269,19 @@ _EDITION_BASE = {
 def _edition_card_desc():
     web = "All 17 web tools are included (search, fetch, screenshot, map, batch, feed, metadata, crawl, extract, act, schema extraction, diff, async crawl, scheduled monitors)."
     if EDITION == "web3":
-        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: 7 live chains "
-                "(BTC/XMR self-hosted; ETH/Base/Polygon/BSC/Solana via managed external RPC), "
+        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: 5 live chains "
+                "(ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted), "
                 "plus prediction_market_odds and crypto_trending. " + web + " First %d calls/day/IP are free across all tools; "
-                "after that x402 USDC on Base or Solana, or an optional XMR prepaid key." % FREE_CALLS_PER_DAY)
+                "after that x402 USDC on Base or Solana." % FREE_CALLS_PER_DAY)
     if EDITION == "dev":
         return ("RobotBase Dev is a read-only MCP endpoint for coding agents: dev_trending across "
                 "GitHub, Hugging Face, npm, PyPI and Hacker News, plus web search/fetch/crawl/extract "
                 "and URL monitoring for docs and package pages. " + web + " First %d calls/day/IP are free across all tools; "
-                "after that x402 USDC or an optional XMR prepaid key." % FREE_CALLS_PER_DAY)
+                "after that x402 USDC." % FREE_CALLS_PER_DAY)
     return ("RobotBase Content is a read-only MCP endpoint for content, SEO and marketing agents: "
             "social_hot (Baidu/Toutiao/Bilibili/HN), attention_trend (Google Trends RSS, Wikipedia "
             "pageviews, Google Ngrams), 16 CyberLibrary public-domain book tools, and the full web "
-            "toolbox. " + web + " First %d calls/day/IP are free across all tools; after that x402 USDC "
-            "or an optional XMR prepaid key." % FREE_CALLS_PER_DAY)
+            "toolbox. " + web + " First %d calls/day/IP are free across all tools; after that x402 USDC." % FREE_CALLS_PER_DAY)
 
 
 def server_card():
@@ -11034,13 +9293,13 @@ def server_card():
         "free_web_calls_per_day": FREE_CALLS_PER_DAY,
         "free_web_scope": "same shared pool; there is no separate web bucket",
         "risk_library_free_calls_per_day": FREE_CALLS_PER_DAY,
-        "metered": "past the shared %d/day: 1-10 credits per call; x402 USDC on Base or Solana, or an optional XMR prepaid key" % FREE_CALLS_PER_DAY,
-        "api_key": "none for x402; optional XMR prepaid key at /credits",
+        "metered": "past the shared %d/day: 1-10 credits per call; x402 USDC on Base or Solana" % FREE_CALLS_PER_DAY,
+        "api_key": "none for x402; no account required",
         "subscription": "not offered",
     }
     tags = ["mcp-server", "read-only", "web-search", "web-fetch", "x402", "ai-agents"]
     if EDITION == "web3":
-        tags += ["bitcoin", "ethereum", "monero", "onchain", "verification",
+        tags += ["ethereum", "base", "polygon", "bsc", "solana", "onchain", "verification",
                  "prediction-markets", "crypto"]
     elif EDITION == "dev":
         tags += ["github", "huggingface", "npm", "pypi", "hackernews", "developer-tools"]
@@ -11058,7 +9317,7 @@ def server_card():
                       "credits": base + "/mcp/credits?payer=<address>"},
         "protocolVersion": PROTOCOL_VERSION,
         "capabilities": {"tools": {"listChanged": False}},
-        "auth": {"type": "none", "optional": "x402 (USDC) for metered tools; optional XMR prepaid key at /credits; no account required for x402"},
+        "auth": {"type": "none", "optional": "x402 (USDC) for metered tools; no account required for x402"},
         "rateLimits": {"anonymous": "120/min per IP",
                        "web_tools": "20/min per IP (shared by all web tools in this edition)",
                        "note": "no keyed tier exists"},

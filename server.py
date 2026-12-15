@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# LEGACY (v0.32.0) — NOT the hosted endpoint. This dependency-free reference subset still
+# contains retired chains (BTC/ETH/XMR/ZEC/TRON) and must not be used in production.
+# The hosted Web3 surface lives in server_editions.py: 5 chains / 31 tools / 0 self-hosted.
 """RobotBase MCP Server — one read-only surface for a five-chain roster.
 
 2026-10-18：Base / Solana 的链上数据工具已下线（8 个工具），这份参考实现的名册只保留

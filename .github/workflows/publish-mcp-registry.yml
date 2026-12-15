@@ -1,7 +1,8 @@
 name: Publish to MCP Registry
 
-# Publishes the three RobotBase editions to the official MCP Registry using
-# GitHub OIDC. Each manifest is a separate server entry:
+# Publishes the four RobotBase registry entries (three editions + Web3 alias)
+# to the official MCP Registry using GitHub OIDC. Each manifest is a separate
+# server entry:
 #   mcp-registry.json         -> io.github.wygogogo19/robotbase-mcp (Web3 alias)
 #   mcp-registry-dev.json     -> io.github.wygogogo19/robotbase-dev
 #   mcp-registry-content.json -> io.github.wygogogo19/robotbase-content

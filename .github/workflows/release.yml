@@ -48,17 +48,18 @@ jobs:
           **search → read → verify → pay.** Hosted endpoint: https://robotbase.cc/mcp
 
           - **Web tools** — `web_search` (self-hosted SearXNG primary; Serper/Tavily/cn.bing RSS fallbacks), `web_fetch` (robots.txt + SSRF-guarded), plus screenshot, map, batch, feed, metadata, crawl, extract, act, schema extraction, diff, async crawl and scheduled change monitors.
-          - **7 live chains** — BTC and XMR self-hosted (uplink-rate-limited); ETH, Base, Polygon, BSC and Solana read-only through managed external RPC.
-          - **Verification & risk** — settlement checks, fees/mempool.
+          - **5 live chains** — ETH, Base, Polygon, BSC and Solana read-only through managed external RPC (**0 self-hosted**).
+          - **Ethereum & EVM/Solana reads** — 6 `eth_*` tools (blocks, logs, transactions, accounts, contract reads, fee market), `evm_rpc` for Base/Polygon/BSC and `solana_rpc` for Solana.
+          - **BTC / XMR retired (2026-12-15)** — no nodes, no BTC/XMR tools and no XMR prepaid key; the 18 `btc_*` / `xmr_*` tools were removed.
           - **Trends** — prediction-market odds and crypto market context.
 
-          Hosted Web3 surface: **49 tools** (35 free + 14 metered web tools).
-          Shared **10 free calls/day/IP** across all tools and editions; past that x402 USDC on Base or Solana, or an optional XMR prepaid key.
+          Hosted Web3 surface: **31 tools** (17 free + 14 metered web tools).
+          Shared **10 free calls/day/IP** across all tools and editions; past that x402 USDC on Base or Solana.
           No API keys, no accounts, no custody. No broadcast/write tool is exposed.
 
           Docs: https://robotbase.cc/mcp · Tools: https://robotbase.cc/mcp/tools · Registry: https://registry.modelcontextprotocol.io
           EOF
           )
           gh release create "$TAG" \
-            --title "$TAG — search, read, verify, pay (49 hosted tools)" \
+            --title "$TAG — search, read, verify, pay (31 hosted tools)" \
             --notes "$NOTES"
