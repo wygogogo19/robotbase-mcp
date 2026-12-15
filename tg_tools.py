@@ -188,7 +188,7 @@ TG_TOOL_SPECS = [
         "tg_search_messages",
         "Search 8.4M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. "
         "When to use: finding real-time public Telegram discussions, alpha calls, leaks/news, Chinese/English community chatter, or product feedback across Telegram. "
-        "Do not use: for web pages (use web_search) or on-chain transactions (use web3.robotbase.cc/mcp). "
+        "Do not use: for on-chain transactions (use web3.robotbase.cc/mcp). "
         "Returns: deduplicated message snippets, view/forward counts, UTC+8 timestamps, and direct t.me links. "
         "Metered: shares 10 free calls/day per IP, then 1 credit per call over x402.",
         {
@@ -229,7 +229,7 @@ TG_TOOL_SPECS = [
         "tg_trends",
         "Compare daily Telegram mention velocity, momentum, and top discussing channels for 1-5 keywords over 3-30 days (like Google Trends for Telegram). "
         "When to use: measuring narrative heat, comparing competing tokens/AI tools/topics, or spotting surging discussion across public Telegram channels. "
-        "Do not use: for web search trends (use content edition attention_trend). "
+        "Do not use: for search-interest trends (use the Content edition attention_trend). "
         "Returns: per-keyword total_mentions, growth_pct, momentum label (surging/rising/steady/cooling/quiet), top_channels, and UTC+8 daily series. "
         "Metered: shares 10 free calls/day per IP, then 2 credits per call over x402.",
         {

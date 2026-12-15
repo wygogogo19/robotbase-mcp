@@ -22,7 +22,7 @@ with the reporter. Please give us a reasonable window to fix the issue before pu
 ## In scope
 
 - Authentication/authorization bypass, tool-call validation bypass
-- SSRF or access to internal/private networks through `web_fetch` / `web_*` tools
+- SSRF or access to internal/private networks through tool inputs or outbound request handling
 - Exposure of secrets, provider keys, internal addresses or other users' data
 - x402 payment/credit integrity: replay, double-spend, quota bypass, forged settlement
 - Rate-limit bypass, resource exhaustion, injection into tool responses
@@ -30,7 +30,7 @@ with the reporter. Please give us a reasonable window to fix the issue before pu
 
 ## Out of scope
 
-- Third-party providers (Cloudflare, search providers, blockchain networks) and their outages
+- Third-party providers (Cloudflare, blockchain/RPC networks, Telegram and library services) and their outages
 - Blockchain consensus, node peering or chain-level attacks
 - Social engineering, physical access, spam/abuse reports without a security impact
 - Denial-of-service testing, brute force, or automated scanning that degrades the service
@@ -46,6 +46,6 @@ with the reporter. Please give us a reasonable window to fix the issue before pu
 ## Security posture
 
 - Read-only MCP surface; no custody, no API keys, no user accounts.
-- `web_fetch` enforces an SSRF guard (scheme/port/DNS/redirect checks) and respects `robots.txt`.
+- Outbound requests are limited to configured chain/RPC endpoints and the services behind the editions; there is no arbitrary URL retrieval by clients.
 - Audit data stores only a truncated `sha256` of the client IP and never stores tool arguments.
 - Secret material is kept server-side (mode 600) and is never committed to this repository.

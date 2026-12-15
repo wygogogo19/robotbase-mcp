@@ -1,8 +1,8 @@
 {
  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
  "name": "io.github.wygogogo19/robotbase-tg",
- "description": "Agent MCP: 24 tools — Telegram message/channel search, trends, dossiers, scam check + 17 web tools.",
- "version": "0.38.1",
+ "description": "Agent MCP: 7 tools — Telegram message/channel search, trends, dossiers and scam check.",
+ "version": "0.39.0",
  "repository": {
   "url": "https://github.com/wygogogo19/robotbase-mcp",
   "source": "github",

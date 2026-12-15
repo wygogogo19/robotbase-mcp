@@ -45,13 +45,14 @@ jobs:
           NOTES=$(cat <<'EOF'
           ## RobotBase MCP — four read-only editions for agents
 
-          **search → read → verify → pay.**
+          **read → verify → pay.**
 
-          - **Web3** (`https://web3.robotbase.cc/mcp`, alias `https://robotbase.cc/mcp`, **31 tools**) — 5 live chains (ETH, Base, Polygon, BSC, Solana via managed external RPC; **0 self-hosted**), 6 `eth_*` tools, `evm_rpc`, `solana_rpc`, `prediction_market_odds`, `crypto_trending` + 17 web tools.
-          - **Dev** (`https://dev.robotbase.cc/mcp`, **18 tools**) — `dev_trending` (GitHub, Hugging Face, npm, PyPI, HN) + 17 web tools.
-          - **Content** (`https://content.robotbase.cc/mcp`, **35 tools**) — `social_hot`, `attention_trend`, 16 CyberLibrary book tools (80k+ public-domain books) + 17 web tools.
-          - **TG Intelligence** (`https://tg.robotbase.cc/mcp`, **24 tools**) — 7 `tg_*` tools (`tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across 8.4M+ public messages & 153K+ channels) + 17 web tools.
-          - **BTC / XMR retired (2026-12-15)** — no nodes, no BTC/XMR tools and no XMR prepaid key; the 18 `btc_*` / `xmr_*` tools were removed.
+          - **Web3** (`https://web3.robotbase.cc/mcp`, alias `https://robotbase.cc/mcp`, **14 tools**) — 5 live chains (ETH, Base, Polygon, BSC, Solana via managed external RPC; **0 self-hosted**), 6 `eth_*` tools, `evm_rpc`, `solana_rpc`, `prediction_market_odds`, `crypto_trending`, and 4 status/overview tools.
+          - **Dev** (`https://dev.robotbase.cc/mcp`, **1 tool**) — `dev_trending` (GitHub, Hugging Face, npm, PyPI, HN).
+          - **Content** (`https://content.robotbase.cc/mcp`, **18 tools**) — `social_hot`, `attention_trend`, and 16 CyberLibrary book tools (80k+ public-domain books).
+          - **TG Intelligence** (`https://tg.robotbase.cc/mcp`, **7 tools**) — `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across 8.4M+ public messages & 153K+ channels.
+          - **BTC / XMR retired** — no nodes, no BTC/XMR tools and no XMR prepaid key.
+          - **Auxiliary tools retired (v0.39.0)** — 17 non-chain tools and their backend services were removed; the surface is now focused on chain reads, market data, Telegram intelligence and the book corpus.
 
           Shared **10 free calls/day/IP** across all tools and editions; past that x402 USDC on Base or Solana.
           No API keys, no accounts, no custody. No broadcast/write tool is exposed.
@@ -60,5 +61,5 @@ jobs:
           EOF
           )
           gh release create "$TAG" \
-            --title "$TAG — 4 editions (Web3 31 / Dev 18 / Content 35 / TG 24)" \
+            --title "$TAG — 4 editions (Web3 14 / Dev 1 / Content 18 / TG 7)" \
             --notes "$NOTES"

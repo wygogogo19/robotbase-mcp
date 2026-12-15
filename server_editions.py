@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """RobotBase MCP Server — one read-only surface for a five-chain roster.
 
+2026-12-15 (v0.39.0)：web 工具链随 9319/9320/9321 后端下线而全面退役；全部 17 个 web_*
+工具（搜索/抓取/截图/爬取/监控）从 4 个 edition 的工具面移除，不再初始化 web 缓存与
+monitor 调度。Web3 保留 14 个链/市场工具，Dev 保留 dev_trending，Content 保留
+social_hot/attention_trend + CyberLibrary，TG 保留 7 个 tg_* 工具。
+
 2026-12-15：随 9381 (XMR) / 9382 (BTC) 全节点退役与 robotbase.cc 全面下线 BTC/XMR，
 Web3 面收敛为 ETH / Base / Polygon / BSC / Solana 五条链，全部走 managed external RPC
 （0 self-hosted）；btc_* / xmr_* 工具与 XMR prepaid key 一并移除。x402 支付通道仍支持
@@ -36,7 +41,7 @@ except Exception:            # noqa: BLE001
     tg_tools = None
 
 PROTOCOL_VERSION = "2025-06-18"
-# 2026-10-23: one codebase, three editions. RB_EDITION decides which tool groups
+# 2026-12-15: one codebase, four editions. RB_EDITION decides which tool groups
 # are exposed; PORT defaults are distinct so three systemd units can run side by side.
 EDITION = (os.environ.get("RB_EDITION") or "web3").strip().lower()
 if EDITION not in ("web3", "dev", "content", "tg"):
@@ -45,14 +50,14 @@ _EDITION_META = {
     "web3": ("robotbase-mcp-web3", 8091,
              "RobotBase Web3 MCP — on-chain verification and market intelligence"),
     "dev": ("robotbase-mcp-dev", 8092,
-            "RobotBase Dev MCP — developer ecosystem trends plus web search and docs tooling"),
+            "RobotBase Dev MCP — developer ecosystem trends"),
     "content": ("robotbase-mcp-content", 8093,
-                "RobotBase Content MCP — web research, social hot lists, attention trends and books"),
+                "RobotBase Content MCP — social hot lists, attention trends and books"),
     "tg": ("robotbase-mcp-tg", 8094,
            "RobotBase Telegram Intelligence MCP — live search, trends, channel dossiers and scam check across 8.4M+ public Telegram messages"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.38.1",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.39.0",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
@@ -6892,7 +6897,7 @@ TREND_TOOL_SPECS = [
     ("dev_trending",
      "Developer ecosystem trends: GitHub repos, Hugging Face models, npm packages, PyPI stats and Hacker News. "
      "When to use: choosing a library/model, seeing what developers are adopting, checking package health. "
-     "Do not use: for general web search (web_search) or social hot lists (social_hot). "
+     "Do not use: for social hot lists (social_hot). "
      "Returns: {ecosystem, items:[{name, metric, value, url, description, source}], errors}.",
      {"type": "object", "properties": {
          "ecosystem": {"type": "string", "enum": ["all", "github", "hf", "npm", "pypi", "hn"], "default": "all"},
@@ -6903,7 +6908,7 @@ TREND_TOOL_SPECS = [
     ("social_hot",
      "Cross-platform social hot lists: Baidu, Toutiao, Douyin, Bilibili and Hacker News. "
      "When to use: what people are talking about now, content ideas, trend discovery. "
-     "Do not use: for search interest over time (attention_trend) or general web search (web_search). "
+     "Do not use: for search interest over time (attention_trend). "
      "Returns: {platform, count, items:[{title, heat, url, source}], errors}.",
      {"type": "object", "properties": {
          "platform": {"type": "string", "enum": ["all", "baidu", "toutiao", "douyin", "bilibili", "hn"], "default": "all"},
@@ -6959,14 +6964,12 @@ _TREND_BY_EDITION = {
 
 
 def _edition_keep(name):
-    """Edition catalog filter: web tools are the common lead magnet in all three."""
-    if name.startswith(("ltc_", "zec_", "tron_", "btc_", "xmr_")):
+    """Edition catalog filter: retired chain groups and the whole web tool layer are never exposed."""
+    if name.startswith(("ltc_", "zec_", "tron_", "btc_", "xmr_", "web_")):
         return False
     if name == "broadcast_raw_transaction":
         # Compliance: never advertise a write/broadcast tool on the public read-only surface.
         return EDITION == "web3" and os.environ.get("RB_ENABLE_BROADCAST", "0") == "1"
-    if name in WEB_ALL_TOOLS:
-        return True
     if name.startswith("tg_"):
         return EDITION == "tg"
     if name.startswith("cyberlibrary_"):
@@ -7110,32 +7113,27 @@ def _tool_meta(name, sch):
 
 
 # 2026-10-20: display order for tools/list, /mcp/tools, server.json and docs.
-# High-frequency / web-first ordering; the TOOLS definition list stays grouped by
-# backend for maintenance, but every public catalog is emitted in this order.
+# Chain-first ordering; the TOOLS definition list stays grouped by backend for
+# maintenance, but every public catalog is emitted in this order.
 DISPLAY_GROUPS = [
-    ("① Web tools — search, read and act", [
-        "web_search", "web_fetch", "web_screenshot", "web_map", "web_fetch_batch",
-        "web_feed", "web_metadata", "web_crawl", "web_extract", "web_act",
-        "web_crawl_async", "web_crawl_job", "web_extract_schema", "web_diff",
-        "web_monitor_set", "web_monitor_list", "web_monitor_delete",
+    ("① Trends & market intelligence", [
+        "prediction_market_odds", "crypto_trending", "dev_trending",
+        "social_hot", "attention_trend",
     ]),
-    ("② Trends & market intelligence", [
-        "prediction_market_odds", "crypto_trending",
-    ]),
-    ("③ Overview & chain status", [
+    ("② Overview & chain status", [
         "list_chains", "chain_status", "robotbase_services", "robotbase_capabilities",
     ]),
-    ("④ Ethereum (ETH) — settlement, fees and contract reads (external RPC)", [
+    ("③ Ethereum (ETH) — settlement, fees and contract reads (external RPC)", [
         "eth_get_block", "eth_read_contract", "eth_get_logs", "eth_get_transaction",
         "eth_get_account", "eth_get_fee_rates",
     ]),
-    ("⑤ EVM chains (Base / Polygon / BSC) — JSON-RPC reads", [
+    ("④ EVM chains (Base / Polygon / BSC) — JSON-RPC reads", [
         "evm_rpc",
     ]),
-    ("⑥ Solana — JSON-RPC reads", [
+    ("⑤ Solana — JSON-RPC reads", [
         "solana_rpc",
     ]),
-    ("⑦ CyberLibrary — metered book corpus", [
+    ("⑥ CyberLibrary — metered book corpus", [
         "cyberlibrary_book_meta", "cyberlibrary_fulltext_search",
         "cyberlibrary_search_books", "cyberlibrary_search_passages",
         "cyberlibrary_semantic_search", "cyberlibrary_rag_context",
@@ -7145,7 +7143,7 @@ DISPLAY_GROUPS = [
         "cyberlibrary_language_shard", "cyberlibrary_service_info",
         "cyberlibrary_search",
     ]),
-    ("⑧ Telegram Intelligence — search, trends, dossiers and scam check", [
+    ("⑦ Telegram Intelligence — search, trends, dossiers and scam check", [
         "tg_search_messages", "tg_search_channels", "tg_trends",
         "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
     ]),
@@ -7415,26 +7413,26 @@ def _edition_instructions():
     common = (" Every tool is a read-only query: none of them sign, trade, move funds or hold "
               "keys. Each IP gets 10 free calls/day shared across all tools and editions; past that, "
               "calls settle in USDC on Base or Solana over x402. x402 needs no account, no API key "
-              "and no subscription. Every metered answer carries its own _metering block.")
+              "and no subscription. Every x402-paid answer carries its own payment-response metadata.")
     if EDITION == "web3":
         return ("RobotBase Web3 is the on-chain verification and market-intelligence surface "
                 "for Web3 agents: %d read-only tools across five live chains. "
                 "ETH/Base/Polygon/BSC/Solana are read through managed external RPC (0 self-hosted). "
-                "ETH has 6 dedicated eth_* tools; Base/Polygon/BSC use evm_rpc; Solana uses solana_rpc. "
-                "All 17 web tools, prediction_market_odds and crypto_trending are included." % n + common)
+                "Includes prediction_market_odds, crypto_trending, 4 status/overview tools, "
+                "6 dedicated eth_* tools, evm_rpc and solana_rpc." % n + common)
     if EDITION == "tg":
         return ("RobotBase Telegram Intelligence is the x402-native MCP surface over 153K+ public "
                 "Telegram channels/groups and 8.4M+ indexed messages: tg_search_messages, tg_search_channels, "
-                "tg_trends, tg_channel_dossier, tg_scam_check, tg_daily_brief and tg_corpus_stats, plus all 17 web tools." + common)
+                "tg_trends, tg_channel_dossier, tg_scam_check, tg_daily_brief and tg_corpus_stats." + common)
     if EDITION == "dev":
         return ("RobotBase Dev is the developer-ecosystem surface for coding agents: "
-                "dev_trending (GitHub / Hugging Face / npm / PyPI / Hacker News), plus all 17 web "
-                "tools for docs search, extraction, diffing and URL monitors. " + common)
-    return ("RobotBase Content is the content, SEO and marketing surface: all 17 web tools, "
+                "dev_trending (GitHub / Hugging Face / npm / PyPI / Hacker News)." + common)
+    return ("RobotBase Content is the content, SEO and marketing surface: "
             "social_hot across Baidu / Toutiao / Douyin / Bilibili / Hacker News, "
             "attention_trend via Google Trends RSS / Wikipedia pageviews / Google Books Ngram, "
-            "and the 16 CyberLibrary public-domain book tools (all tools share the 10 free calls/day/IP pool, then credits)."
+            "and the 16 CyberLibrary public-domain book tools (all tools share the 10 free calls/day/IP pool, then x402 credits)."
             + common)
+
 
 def handle(msg):
     method = msg.get("method")
@@ -7540,8 +7538,8 @@ def handle(msg):
 
 DOC_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RobotBase MCP · search the web, read any page, verify on-chain payments, pay per call</title>
-<meta name="description" content="One MCP endpoint for agents: search the web, read pages, verify on-chain payments. __TOOL_COUNT__ read-only tools across 5 live chains (ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted). First 10 calls/day/IP free; then x402 USDC on Base or Solana.">
+<title>RobotBase MCP · on-chain reads, market intelligence, pay per call</title>
+<meta name="description" content="One MCP endpoint for agents: on-chain reads across 5 live chains (ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted), prediction markets, crypto trends and CyberLibrary books. __TOOL_COUNT__ read-only tools; first 10 calls/day/IP free, then x402 USDC on Base or Solana.">
 <style>
 :root{--bg:#070a0f;--panel:#0f141c;--line:#1f2733;--text:#e8eef6;--muted:#8b98a9;--brand:#ff7a2f;--brand2:#ffc46b}
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
@@ -7576,8 +7574,8 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 </script>
 </head><body><div class="wrap">
 <h1>RobotBase MCP Server</h1>
-<div class="tag">MCP · 5 live chains · 0 self-hosted + 5 external RPC · web search + fetch · pay per call</div>
-<div class="sub">One MCP endpoint for agents to search the web, read any page, verify on-chain payments. x402 needs no API key. It bundles __TOOL_COUNT__ read-only tools across five live chains: ETH / Base / Polygon / BSC / Solana through managed external RPC (0 self-hosted); the CyberLibrary public-domain book corpus; and seventeen generic web tools for search, fetch, screenshot, mapping, feeds, metadata, crawling, extraction, diffing and scheduled monitors. Every tool is read-only: none sign, trade, move funds or hold keys, and RobotBase operates no mining pool. Metered tools settle in USDC on Base or Solana from the caller's own wallet over x402 - there is no API key, no account and no subscription of any kind. RobotBase publishes no RPC endpoint of any kind: this MCP surface is the only read path.</div>
+<div class="tag">MCP · 5 live chains · 0 self-hosted + 5 external RPC · pay per call</div>
+<div class="sub">One MCP endpoint for agents to read on-chain data, prediction markets and crypto trends. x402 needs no API key. It bundles __TOOL_COUNT__ read-only tools across five live chains: ETH / Base / Polygon / BSC / Solana through managed external RPC (0 self-hosted); plus prediction_market_odds, crypto_trending, status/overview tools and the CyberLibrary public-domain book corpus on the Content edition. Every tool is read-only: none sign, trade, move funds or hold keys, and RobotBase operates no mining pool. Calls past the shared free pool settle in USDC on Base or Solana from the caller's own wallet over x402 - there is no API key, no account and no subscription of any kind. RobotBase publishes no RPC endpoint of any kind: this MCP surface is the only read path.</div>
 
 <div class="card">
   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
@@ -7602,9 +7600,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
   <p style="margin-top:12px"><button class="btn" onclick="copyCfg()">Copy config JSON</button>
   <button class="btn ghost" onclick="copyText('https://robotbase.cc/mcp')">Copy endpoint URL</button></p>
   <p class="muted">Verify from the command line:</p>
-<pre>curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
-       "params":{"name":"chain_status","arguments":{"chain":"eth"}}}'</pre>
+<pre>curl -s https://robotbase.cc/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chain_status","arguments":{"chain":"eth"}}}'</pre>
 </div>
 
 <h2>All __TOOL_COUNT__ read-only tools</h2>
@@ -7626,20 +7622,19 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 
 <h2>Rate limits and privacy</h2>
 <div class="card"><div class="grid">
-<div><div class="muted">Verification tools</div><div><b>Free</b> - no key, no signup</div></div>
-<div><div class="muted">Metered tools (library + web)</div><div><b>10 free calls/day/IP</b> shared by every tool and edition; no separate library or web bucket. Past the shared pool, credits by x402 (retrieval 1-2, get_chunks 2, verify_quote 3, search_passages 5, semantic_search 8, search 6, rag_context 10, full-text 5, web_search 1, web_fetch 1)</div></div>
-<div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet - <b>no API key, no subscription</b>. Payment rail for x402; Base/Solana on-chain data is served read-only via managed external RPC.</div></div>
+<div><div class="muted">Access</div><div><b>First 10 calls/day/IP free</b> across every tool and edition; no API key, no signup</div></div>
+<div><div class="muted">Paid usage</div><div>Past the shared free pool: x402 USDC on Base or Solana. CyberLibrary calls cost 1-10 credits; most other tools cost 1 credit per call.</div></div>
+<div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet - <b>no API key, no subscription</b>. Base/Solana on-chain data is served read-only via managed external RPC.</div></div>
 <div><div class="muted">Anonymous</div><div><b>120 req/min/IP</b></div></div>
 <div><div class="muted">Privacy</div><div>Audit keeps only the first 16 chars of the IP SHA256 — <b>query arguments are never logged</b></div></div>
 <div><div class="muted">Data</div><div>Read-only on-chain data; no trading, signing or custody</div></div>
 </div></div>
 
-<h2>CyberLibrary book tools (bundled, metered)</h2>
+<h2>CyberLibrary book tools (Content edition)</h2>
 <div class="card">
-  <p class="muted" style="margin-top:0">Fourteen additional tools serve Cyber Library, a public-domain
-  book corpus (80,354 readable items across 23 languages) with clean Markdown mirrors and
-  chapter-level splitting. They run on the same credit balance as the web tools, from one
-  endpoint and one x402 flow.</p>
+  <p class="muted" style="margin-top:0">Sixteen CyberLibrary tools serve a public-domain book corpus
+  (80,354 readable items across 23 languages) with clean Markdown mirrors and chapter-level splitting.
+  They use the same shared x402 credit balance, from one endpoint and one x402 flow.</p>
 <ul style="margin:0;padding-left:20px">
 <li><code>cyberlibrary_catalog_index</code> / <code>cyberlibrary_language_shard</code> - languages, sizes, paginated book lists</li>
 <li><code>cyberlibrary_book_meta</code> / <code>cyberlibrary_get_toc</code> / <code>cyberlibrary_get_chapter</code> / <code>cyberlibrary_get_markdown</code> / <code>cyberlibrary_cite</code> - locate and retrieve clean text</li>
@@ -7658,37 +7653,18 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
   Public-domain status is US-law based; territorial rules can differ.</p>
 </div>
 
-<h2>Web tools (high-frequency)</h2>
-<div class="card">
-  <p class="muted" style="margin-top:0">Seventeen generic web tools give an agent current facts that are
-  not on chain - same endpoint, same x402 flow:</p>
-  <ul style="margin:0;padding-left:20px">
-  <li><code>web_search</code> - ranked web results (title, URL, snippet, published date); automatic
-  provider fallback (Serper → Tavily → Brave → cn.bing RSS); results may be cached for up to 10 minutes</li>
-  <li><code>web_fetch</code> - readable text/markdown of <b>one</b> public URL (PDF/Office/EPUB parsed; OCR for scanned docs); respects robots.txt, no login/paywall bypass; direct fetch first, VPS-proxy/provider fallback for pages blocked from this node; response capped at 12000 characters</li>
-  <li><code>web_screenshot</code> / <code>web_map</code> / <code>web_fetch_batch</code> - page image, same-host URL discovery, 5-URL triage</li>
-  <li><code>web_feed</code> / <code>web_metadata</code> / <code>web_extract</code> - RSS/Atom items, Open Graph/JSON-LD metadata, tables + JSON-LD as structured data</li>
-  <li><code>web_crawl</code> / <code>web_act</code> - same-host crawl (depth 1-2, ≤20 pages), and real-browser click/type/scroll with optional XHR capture</li>
-  </ul>
-  <p class="muted" style="margin-bottom:0">Shared free pool: <b>10 calls/day/IP across all tools
-  day per IP</b> (the same shared pool as every other tool), then <b>1 credit per web_search</b> and
-  <b>1 credit per web_fetch</b>. A cached search still counts as one call against the free allowance;
-  a paid cache hit does not spend a credit. All fetching is SSRF-guarded: private, loopback,
-  link-local and cloud-metadata addresses are rejected, redirects are re-checked hop by hop.</p>
-</div>
-
 <h2 id="pricing">Pricing</h2>
 <div class="card"><div class="grid">
 <div><div class="muted">Free tier</div><div><b>10 calls/day/IP</b> shared by every tool and edition; catalog/overview tools stay free</div></div>
-<div><div class="muted">Metered: CyberLibrary (16) + Web (14)</div><div><b>10 free calls/day/IP shared by every tool and edition</b>; there is no separate web/library bucket. Past the shared pool, credits: retrieval 1-2, rag_context 10, semantic_search 8, cyberlibrary_search 6, full-text 5, web_search 1, web_fetch 1, web_screenshot 2, web_map 1, web_fetch_batch 1/URL, web_feed 1, web_metadata 1, web_crawl 3, web_crawl_async 3, web_extract 1, web_extract_schema 1, web_diff 1, web_act 3, web_monitor_set 1 (web_monitor_list/web_monitor_delete free)</div></div>
-<div><div class="muted">How you pay</div><div><b>x402</b> — USDC on Base, paid by the caller's own wallet</div></div>
+<div><div class="muted">Past the free pool</div><div><b>x402 credits</b> - CyberLibrary retrieval 1-10 credits; most other tools 1 credit per call</div></div>
+<div><div class="muted">How you pay</div><div><b>x402</b> — USDC on Base or Solana, paid by the caller's own wallet</div></div>
 <div><div class="muted">Credit packs</div><div><b>10 credits / 0.10 USDC</b> · <b>100 credits / 1.00 USDC</b> — live terms in <code>accepts[]</code></div></div>
 </div>
 <p class="muted" style="margin-bottom:0"><b>x402 needs no account or API key</b> — no key,
 no account, no subscription. Payment is per call, bought in prepaid credit packs; the authoritative
 pack sizes, assets and receiving addresses are the live ones in <code>structuredContent.accepts[]</code>
-of any 402 answer. Nothing is metered by surprise: every metered-tool answer carries its own
-<code>_metering</code> block with the allowance and the reset time (00:00 Asia/Shanghai).
+of any 402 answer. Nothing is charged by surprise: every paid answer carries its own payment-response
+metadata and the reset time (00:00 Asia/Shanghai).
 <b>Payment settles in USDC on Base or Solana via x402; RobotBase serves Base and Solana on-chain data read-only via managed external RPC.</b></p>
 </div>
 
@@ -7699,8 +7675,8 @@ of any 402 answer. Nothing is metered by surprise: every metered-tool answer car
 <li>"What is the current Base block number?" → <code>evm_rpc</code> with chain=base</li>
 <li>"What slot is Solana at?" → <code>solana_rpc</code> getSlot</li>
 <li>"What are this address's ETH balance and nonce?" → <code>eth_get_account</code></li>
-<li>"What is the ETH fee market saying today?" → <code>web_search</code>, then <code>web_fetch</code> on the best result</li>
-<li>"Turn this article URL into clean markdown" → <code>web_fetch</code></li>
+<li>"What does the prediction market think about the next election?" → <code>prediction_market_odds</code></li>
+<li>"What is trending in crypto right now?" → <code>crypto_trending</code></li>
 </ul></div>
 
 <p class="muted" style="margin-top:26px">RobotBase · read-only on-chain data infrastructure · <a href="https://robotbase.cc/">robotbase.cc</a> ·
@@ -9297,26 +9273,27 @@ _EDITION_BASE = {
 
 
 def _edition_card_desc():
-    web = "All 17 web tools are included (search, fetch, screenshot, map, batch, feed, metadata, crawl, extract, act, schema extraction, diff, async crawl, scheduled monitors)."
+    n = len(TOOLS)
     if EDITION == "web3":
-        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: 5 live chains "
-                "(ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted), "
-                "plus prediction_market_odds and crypto_trending. " + web + " First %d calls/day/IP are free across all tools; "
-                "after that x402 USDC on Base or Solana." % FREE_CALLS_PER_DAY)
+        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: %d tools across 5 live chains "
+                "(ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted): "
+                "prediction_market_odds, crypto_trending, 4 status/overview tools, 6 Ethereum tools, "
+                "evm_rpc and solana_rpc. First %d calls/day/IP are free across all tools; "
+                "after that x402 USDC on Base or Solana." % (n, FREE_CALLS_PER_DAY))
     if EDITION == "tg":
-        return ("RobotBase TG is a read-only MCP endpoint for Telegram intelligence: live message & channel "
-                "search across 8.4M+ indexed posts and 153K+ entities, daily mention velocity trends (tg_trends), "
-                "channel due-diligence dossiers, scam/impersonation checks, and daily curated briefs. " + web + " First %d calls/day/IP are free across all tools; "
-                "after that x402 USDC on Base or Solana." % FREE_CALLS_PER_DAY)
+        return ("RobotBase TG is a read-only MCP endpoint for Telegram intelligence: %d tools for live message & "
+                "channel search across 8.4M+ indexed posts and 153K+ entities, daily mention velocity trends "
+                "(tg_trends), channel due-diligence dossiers, scam/impersonation checks, and daily curated briefs. "
+                "First %d calls/day/IP are free across all tools; after that x402 USDC on Base or Solana."
+                % (n, FREE_CALLS_PER_DAY))
     if EDITION == "dev":
-        return ("RobotBase Dev is a read-only MCP endpoint for coding agents: dev_trending across "
-                "GitHub, Hugging Face, npm, PyPI and Hacker News, plus web search/fetch/crawl/extract "
-                "and URL monitoring for docs and package pages. " + web + " First %d calls/day/IP are free across all tools; "
-                "after that x402 USDC." % FREE_CALLS_PER_DAY)
+        return ("RobotBase Dev is a read-only MCP endpoint for coding agents: %d tool — dev_trending across "
+                "GitHub, Hugging Face, npm, PyPI and Hacker News. First %d calls/day/IP are free across all tools; "
+                "after that x402 USDC." % (n, FREE_CALLS_PER_DAY))
     return ("RobotBase Content is a read-only MCP endpoint for content, SEO and marketing agents: "
             "social_hot (Baidu/Toutiao/Bilibili/HN), attention_trend (Google Trends RSS, Wikipedia "
-            "pageviews, Google Ngrams), 16 CyberLibrary public-domain book tools, and the full web "
-            "toolbox. " + web + " First %d calls/day/IP are free across all tools; after that x402 USDC." % FREE_CALLS_PER_DAY)
+            "pageviews, Google Ngrams), and 16 CyberLibrary public-domain book tools (%d tools total). "
+            "First %d calls/day/IP are free across all tools; after that x402 USDC." % (n, FREE_CALLS_PER_DAY))
 
 
 def server_card():
@@ -9325,14 +9302,12 @@ def server_card():
     pricing = {
         "free_calls_per_day": FREE_CALLS_PER_DAY,
         "free_scope": "per IP, shared by every tool and every edition",
-        "free_web_calls_per_day": FREE_CALLS_PER_DAY,
-        "free_web_scope": "same shared pool; there is no separate web bucket",
         "risk_library_free_calls_per_day": FREE_CALLS_PER_DAY,
-        "metered": "past the shared %d/day: 1-10 credits per call; x402 USDC on Base or Solana" % FREE_CALLS_PER_DAY,
+        "metered": "past the shared %d/day: x402 USDC on Base or Solana; CyberLibrary 1-10 credits per call, most other tools 1 credit" % FREE_CALLS_PER_DAY,
         "api_key": "none for x402; no account required",
         "subscription": "not offered",
     }
-    tags = ["mcp-server", "read-only", "web-search", "web-fetch", "x402", "ai-agents"]
+    tags = ["mcp-server", "read-only", "x402", "ai-agents"]
     if EDITION == "web3":
         tags += ["ethereum", "base", "polygon", "bsc", "solana", "onchain", "verification",
                  "prediction-markets", "crypto"]
@@ -9356,7 +9331,6 @@ def server_card():
         "capabilities": {"tools": {"listChanged": False}},
         "auth": {"type": "none", "optional": "x402 (USDC) for metered tools; no account required for x402"},
         "rateLimits": {"anonymous": "120/min per IP",
-                       "web_tools": "20/min per IP (shared by all web tools in this edition)",
                        "note": "no keyed tier exists"},
         "tags": tags,
         "pricing": pricing,
@@ -9368,8 +9342,6 @@ def server_card():
 if __name__ == "__main__":
     init_usage()
     init_risk_db()
-    init_web_db()
-    init_monitors()
     if x402_pay is not None:
         try:
             x402_pay.init()
