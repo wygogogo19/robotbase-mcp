@@ -1,62 +1,55 @@
-# Installing RobotBase MCP (Exclusive Telegram Intelligence + Web3 / Content / Dev)
+# Installing RobotBase MCP (Unified TG + Web3 — 17 Tools)
 
-RobotBase provides four remote MCP editions. Our flagship differentiator is **TG Intelligence**
-(`https://tg.robotbase.cc/mcp`), exposing **9.6M+ indexed public Telegram posts & 160K+ channels**
-(real-time search, mention velocity trends, channel dossiers, scam check & daily briefs — proprietary
-data other MCP providers do not have). Paired with Web3 (14 tools, 5 live chains via external RPC),
-Content (18 tools, 80,354 books) and Dev (1 tool). No API key, no account, no local install required.
+RobotBase provides one remote Streamable HTTP endpoint combining **exclusive Telegram
+Intelligence** across **9.6M+ indexed public messages & 160K+ channels** with **Web3 market
+signals and 5-chain external-RPC verification**. No API key, no account, no local install required.
 
-## Endpoints (Flagship TG first)
+## Endpoint
 
-- **TG (Flagship · Exclusive):** `https://tg.robotbase.cc/mcp` (7 tools)
-- Web3: `https://web3.robotbase.cc/mcp` (14 tools; compatibility alias `https://robotbase.cc/mcp`)
-- Content: `https://content.robotbase.cc/mcp` (18 tools)
-- Dev: `https://dev.robotbase.cc/mcp` (1 tool)
-- Transport: Streamable HTTP (MCP protocol `2025-06-18`)
-- Auth: none for the free tier; x402 USDC payment only after the shared 10/day free allowance
-- Try live: <https://robotbase.cc/try> · TG Guide: <https://robotbase.cc/guides/telegram-intelligence-mcp>
+- **URL:** `https://robotbase.cc/mcp` (17 tools total: 7 TG + 10 Web3)
+- **Transport:** Streamable HTTP (MCP protocol `2025-06-18`)
+- **Auth:** None for the free tier; x402 USDC credits after 10 shared calls/day/IP
+- **Try live:** <https://robotbase.cc/try> · **TG Guide:** <https://robotbase.cc/guides/telegram-intelligence-mcp>
 
-## Install (one of these)
+## Install (one command / paste)
 
-**Claude Code (Flagship TG)**
+**Claude Code**
 ```bash
-claude mcp add --transport http robotbase-tg https://tg.robotbase.cc/mcp
-```
-
-All four editions:
-```bash
-claude mcp add --transport http robotbase-tg https://tg.robotbase.cc/mcp
-claude mcp add --transport http robotbase-web3 https://web3.robotbase.cc/mcp
-claude mcp add --transport http robotbase-content https://content.robotbase.cc/mcp
-claude mcp add --transport http robotbase-dev https://dev.robotbase.cc/mcp
+claude mcp add --transport http robotbase https://robotbase.cc/mcp
 ```
 
 **Cursor / Claude Desktop / Codex / Cline / VS Code**
 ```json
 {
   "mcpServers": {
-    "robotbase-tg":      { "type": "http", "url": "https://tg.robotbase.cc/mcp" },
-    "robotbase-web3":    { "type": "http", "url": "https://web3.robotbase.cc/mcp" },
-    "robotbase-content": { "type": "http", "url": "https://content.robotbase.cc/mcp" },
-    "robotbase-dev":     { "type": "http", "url": "https://dev.robotbase.cc/mcp" }
+    "robotbase": {
+      "type": "http",
+      "url": "https://robotbase.cc/mcp"
+    }
   }
 }
 ```
 
-## Free tier and payment
+## Tool surface (17 tools)
 
-- **10 free calls/day/IP**, shared across every tool and edition (overview/catalog tools stay free).
-- Past the free pool: **TG** 1–2 x402 credits ($0.01–$0.02); **CyberLibrary (Content)** 1–10 credits.
-- Credits are prepaid USDC packs over x402 (Base or Solana), **not** an API key or subscription.
+- **7 Telegram Intelligence (Exclusive):** `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats`
+- **2 Web3 Market Intelligence:** `prediction_market_odds`, `crypto_trending`
+- **6 Ethereum (external RPC):** `eth_get_block`, `eth_read_contract`, `eth_get_logs`, `eth_get_transaction`, `eth_get_account`, `eth_get_fee_rates`
+- **2 Multi-chain RPC:** `evm_rpc` (Base / Polygon / BSC), `solana_rpc`
 
-## Test prompts
+## Free tier & x402 pricing
+
+- **10 free calls/day/IP** shared across all 17 tools.
+- Past the daily free pool: **2 credits ($0.02 USDC)** for `tg_trends`, `tg_channel_dossier`, `tg_scam_check`; **1 credit ($0.01 USDC)** for all other 14 tools.
+- Credits are prepaid USDC packs over x402 on Base or Solana (`10 credits / 0.10 USDC` or `100 credits / 1.00 USDC`), never an API key or subscription.
+
+## Example prompts
 
 - "Search Telegram for recent discussions of DeepSeek and compare 7-day mention velocity against Claude."
 - "Run a channel due-diligence dossier and scam check on @QuSouMovie."
-- "Get today's curated Telegram intelligence brief."
-- "Did this Ethereum transaction confirm, and how much did it cost?"
-- "Find every mention of 'ledger' in Moby Dick, with citations."
+- "Get today's curated Telegram intelligence brief alongside prediction market odds for Bitcoin."
+- "Did this Ethereum transaction confirm, and what is the next base fee?"
 
 ## Safety
 
-Read-only; no custody; no signing; no API keys are issued; no Telegram user login required. Report issues to `ops@robotbase.cc`.
+Read-only; no custody; no signing; no API keys issued; no Telegram user login required. Report issues to `ops@robotbase.cc`.

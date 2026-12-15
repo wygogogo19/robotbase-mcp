@@ -1,18 +1,12 @@
 name: Publish to MCP Registry
 
-# Publishes the five RobotBase registry entries (four editions + Web3 alias)
-# to the official MCP Registry using GitHub OIDC. Each manifest is a separate
-# server entry:
-#   mcp-registry.json         -> io.github.wygogogo19/robotbase-mcp (Web3 alias)
-#   mcp-registry-web3.json    -> io.github.wygogogo19/robotbase-web3
-#   mcp-registry-dev.json     -> io.github.wygogogo19/robotbase-dev
-#   mcp-registry-content.json -> io.github.wygogogo19/robotbase-content
-#   mcp-registry-tg.json      -> io.github.wygogogo19/robotbase-tg
+# Publishes the unified TG + Web3 entry (io.github.wygogogo19/robotbase-mcp)
+# to the official MCP Registry using GitHub OIDC.
 on:
   push:
     branches: [main]
     paths:
-      - "mcp-registry*.json"
+      - "mcp-registry.json"
       - ".github/workflows/publish-mcp-registry.yml"
     tags: ["v*"]
   workflow_dispatch:
@@ -35,25 +29,23 @@ jobs:
       - name: Authenticate to the MCP Registry (GitHub OIDC)
         run: ./mcp-publisher login github-oidc
 
-      - name: Publish each edition
+      - name: Publish mcp-registry.json
         run: |
           set -euo pipefail
-          for f in mcp-registry-web3.json mcp-registry-dev.json mcp-registry-content.json mcp-registry-tg.json mcp-registry.json; do
-            echo "== $f"
-            VERSION=$(python3 -c "import json;print(json.load(open('$f'))['version'])")
-            if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
-              echo "::notice title=Tag ignored::$GITHUB_REF_NAME does not match $f v$VERSION"
-              continue
-            fi
-            ./mcp-publisher validate "$f"
-            OUT=$(./mcp-publisher publish "$f" 2>&1) || true
-            printf '%s\n' "$OUT"
-            if printf '%s' "$OUT" | grep -qiE 'already (exists|published)|duplicate|conflict'; then
-              echo "::notice title=Already published::$f v$VERSION"
-              continue
-            fi
-            printf '%s' "$OUT" | grep -qiE 'published|success' || {
-              echo "::error title=Publish failed::$f"
-              exit 1
-            }
-          done
+          f="mcp-registry.json"
+          VERSION=$(python3 -c "import json;print(json.load(open('$f'))['version'])")
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "${GITHUB_REF_NAME:-}" != "v$VERSION" ]; then
+            echo "::notice title=Tag ignored::$GITHUB_REF_NAME does not match $f v$VERSION"
+            exit 0
+          fi
+          ./mcp-publisher validate "$f"
+          OUT=$(./mcp-publisher publish "$f" 2>&1) || true
+          printf '%s\n' "$OUT"
+          if printf '%s' "$OUT" | grep -qiE 'already (exists|published)|duplicate|conflict'; then
+            echo "::notice title=Already published::$f v$VERSION"
+            exit 0
+          fi
+          printf '%s' "$OUT" | grep -qiE 'published|success' || {
+            echo "::error title=Publish failed::$f"
+            exit 1
+          }

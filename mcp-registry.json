@@ -1,8 +1,8 @@
 {
  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
  "name": "io.github.wygogogo19/robotbase-mcp",
- "description": "RobotBase MCP: Web3 (14 tools, 5 chains) + companion exclusive Telegram Intelligence MCP.",
- "version": "0.40.1",
+ "description": "TG + Web3 MCP: exclusive Telegram Intel (9.6M+ msgs, 160K+ channels) + 5-chain Web3 (17 tools).",
+ "version": "0.41.0",
  "repository": {
   "url": "https://github.com/wygogogo19/robotbase-mcp",
   "source": "github",

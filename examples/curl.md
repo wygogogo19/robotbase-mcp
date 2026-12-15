@@ -2,8 +2,9 @@
 
 Endpoint: `https://robotbase.cc/mcp` (Streamable HTTP, JSON-RPC 2.0)
 
-Hosted Web3 is 5 live chains / 14 tools (ETH / Base / Polygon / BSC / Solana via managed external
-RPC; 0 self-hosted). BTC and XMR are retired. Dev has 1 tool, Content 18, TG 7.
+RobotBase MCP exposes **17 unified TG + Web3 tools**: 7 exclusive Telegram Intelligence tools
+(9.6M+ public messages & 160K+ channels), 2 Web3 market intelligence tools, and 8 read-only chain
+tools across ETH, Base, Polygon, BSC, and Solana (managed external RPC, 0 self-hosted nodes).
 
 ## 1. Handshake
 
@@ -15,7 +16,7 @@ curl -s https://robotbase.cc/mcp \
                  "clientInfo":{"name":"curl","version":"1"}}}'
 ```
 
-## 2. List tools
+## 2. List all 17 tools
 
 ```bash
 curl -s https://robotbase.cc/mcp \
@@ -23,78 +24,75 @@ curl -s https://robotbase.cc/mcp \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
 ```
 
-## 3. Call a tool
+## 3. Exclusive Telegram Intelligence calls
 
 ```bash
-# Live chain state
+# Search 9.6M+ indexed public Telegram posts
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call",
-       "params":{"name":"chain_status","arguments":{"chain":"eth"}}}'
+       "params":{"name":"tg_search_messages","arguments":{"query":"deepseek","limit":5}}}'
 
-# Ethereum fee market right now
+# Compare daily Telegram mention velocity over 7 days
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":4,"method":"tools/call",
-       "params":{"name":"eth_get_fee_rates","arguments":{}}}'
+       "params":{"name":"tg_trends","arguments":{"keywords":["solana","base"],"days":7}}}'
 
-# Base block number through the generic EVM RPC
+# Heuristic scam & impersonation check on a @username or project
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":5,"method":"tools/call",
-       "params":{"name":"evm_rpc","arguments":{"chain":"base","method":"eth_blockNumber","params":[]}}}'
+       "params":{"name":"tg_scam_check","arguments":{"target":"QuSouMovie"}}}'
 
-# Solana slot through the generic Solana RPC
+# Live Telegram corpus scale & coverage
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":6,"method":"tools/call",
-       "params":{"name":"solana_rpc","arguments":{"method":"getSlot"}}}'
-
-# Telegram corpus stats (TG edition)
-curl -s https://tg.robotbase.cc/mcp -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":7,"method":"tools/call",
        "params":{"name":"tg_corpus_stats","arguments":{}}}'
 ```
 
-## 4. Market and Telegram tools
-
-`prediction_market_odds` returns live implied probabilities from prediction markets, and
-`crypto_trending` returns crypto attention and market context. On the TG edition, the seven
-`tg_*` tools cover Telegram message/channel search, mention velocity, channel dossiers, scam
-checks and daily briefs.
+## 4. Web3 market & 5-chain verification calls
 
 ```bash
+# Prediction market implied probabilities
+curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":7,"method":"tools/call",
+       "params":{"name":"prediction_market_odds","arguments":{"query":"bitcoin","limit":3}}}'
+
+# Trending tokens & DEX momentum
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":8,"method":"tools/call",
-       "params":{"name":"prediction_market_odds","arguments":{"query":"election outcome 2026"}}}'
+       "params":{"name":"crypto_trending","arguments":{}}}'
 
-curl -s https://tg.robotbase.cc/mcp -H 'content-type: application/json' \
+# Ethereum fee market right now
+curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":9,"method":"tools/call",
-       "params":{"name":"tg_trends","arguments":{"keywords":["solana","base"],"days":7}}}'
+       "params":{"name":"eth_get_fee_rates","arguments":{}}}'
+
+# Base block number through generic EVM RPC
+curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":10,"method":"tools/call",
+       "params":{"name":"evm_rpc","arguments":{"chain":"base","method":"eth_blockNumber","params":[]}}}'
+
+# Solana slot through generic Solana RPC
+curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":11,"method":"tools/call",
+       "params":{"name":"solana_rpc","arguments":{"method":"getSlot"}}}'
 ```
 
 ## 5. Pricing and x402
 
 There is **no API key**: `X-API-Key` is not part of this service and sending it changes nothing.
-Every tool and edition shares the 10 free calls/day/IP pool; past that, the call returns
-`Payment Required` with machine-readable terms in `structuredContent.accepts[]` (USDC on Base or
-Solana, 10 calls / 0.10 USDC or 100 calls / 1.00 USDC; Base and Solana are also data chains via
-`evm_rpc` and `solana_rpc`):
+All 17 tools share **10 free calls/day/IP**. Past that, the tool returns HTTP **402 Payment
+Required** with machine-readable terms in `structuredContent.accepts[]` (USDC on Base or Solana:
+10 credits / 0.10 USDC or 100 credits / 1.00 USDC; 1 credit for 14 tools, 2 credits for
+`tg_trends`, `tg_channel_dossier`, and `tg_scam_check`):
 
 ```bash
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":10,"method":"tools/call",
-       "params":{"name":"evm_rpc","arguments":{"chain":"base","method":"eth_blockNumber","params":[]}}}'
-```
-
-Settle one pack, then re-send **the same payment payload** on later calls — it is idempotent per
-payment nonce, so it is charged once and each call spends one credit:
-
-```bash
-curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":11,"method":"tools/call",
+  -d '{"jsonrpc":"2.0","id":12,"method":"tools/call",
        "params":{"name":"evm_rpc","arguments":{"chain":"base","method":"eth_blockNumber","params":[]},
                  "_meta":{"x402/payment":{ ... settled payment payload ... }}}}'
 ```
 
-Response headers `X-MCP-Plan` (`anon`) and `X-RateLimit-Limit` show the effective quota — 120 req/min
-per IP, the only tier there is.
+Response headers `X-MCP-Plan` (`anon`) and `X-RateLimit-Limit` show the effective quota (120 req/min per IP).
 
 ## 6. Usage audit
 

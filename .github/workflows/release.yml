@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to release (e.g. v0.40.0)"
+        description: "Existing tag to release (e.g. v0.41.0)"
         required: true
 
 permissions:
@@ -39,21 +39,20 @@ jobs:
             exit 0
           fi
           NOTES=$(cat <<'EOF'
-          ## RobotBase MCP — Exclusive Telegram Intelligence + Web3 / Content / Dev
+          ## RobotBase MCP — Unified TG + Web3 (17 Tools)
 
-          **Most MCP servers lack Telegram intelligence — RobotBase brings 9.6M+ public messages & 160K+ channels straight to your AI agent.**
+          **Single endpoint:** `https://robotbase.cc/mcp`
 
-          - **TG Intelligence (Flagship · Exclusive)** (`https://tg.robotbase.cc/mcp`, **7 tools**) — `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across **9.6M+ public messages & 160K+ channels/groups**.
-          - **Web3** (`https://web3.robotbase.cc/mcp`, alias `https://robotbase.cc/mcp`, **14 tools**) — 5 live chains (ETH, Base, Polygon, BSC, Solana via managed external RPC; **0 self-hosted**), 6 `eth_*` tools, `evm_rpc`, `solana_rpc`, `prediction_market_odds`, `crypto_trending`.
-          - **Content** (`https://content.robotbase.cc/mcp`, **18 tools**) — `social_hot`, `attention_trend` + 16 CyberLibrary book tools (80,354 public-domain books).
-          - **Dev** (`https://dev.robotbase.cc/mcp`, **1 tool**) — `dev_trending` (GitHub, Hugging Face, npm, PyPI, HN).
+          - **Telegram Intelligence — 7 Exclusive Tools**: `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across **9.6M+ indexed public messages & 160K+ channels/groups**.
+          - **Web3 Markets & 5-Chain External RPC — 10 Tools**: `prediction_market_odds`, `crypto_trending`, 6 Ethereum verification tools (`eth_get_block`, `eth_read_contract`, `eth_get_logs`, `eth_get_transaction`, `eth_get_account`, `eth_get_fee_rates`), `evm_rpc` (Base/Polygon/BSC), `solana_rpc` (**0 self-hosted nodes**).
+          - **Consolidated in v0.41.0**: Retired separate `tg` / `web3` / `dev` / `content` subdomains and dropped generic CyberLibrary, Dev trends, Social/Attention hotlists, and redundant status wrappers.
 
-          Shared **10 free calls/day/IP** across all tools and editions; past that x402 USDC on Base or Solana.
+          Shared **10 free calls/day/IP** across all 17 tools; past that x402 USDC on Base or Solana ($0.01–$0.02).
           No API keys, no accounts, no custody. Read-only.
 
           Try live: https://robotbase.cc/try · TG Guide: https://robotbase.cc/guides/telegram-intelligence-mcp · Registry: https://registry.modelcontextprotocol.io
           EOF
           )
           gh release create "$TAG" \
-            --title "$TAG — Exclusive Telegram Intelligence (9.6M+ msgs / 160K+ channels) + Web3 / Content / Dev" \
+            --title "$TAG — Unified TG + Web3 MCP (17 Tools at robotbase.cc/mcp)" \
             --notes "$NOTES"

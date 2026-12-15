@@ -41,23 +41,14 @@ except Exception:            # noqa: BLE001
     tg_tools = None
 
 PROTOCOL_VERSION = "2025-06-18"
-# 2026-12-15: one codebase, four editions. RB_EDITION decides which tool groups
-# are exposed; PORT defaults are distinct so three systemd units can run side by side.
-EDITION = (os.environ.get("RB_EDITION") or "web3").strip().lower()
-if EDITION not in ("web3", "dev", "content", "tg"):
-    EDITION = "web3"
+# 2026-12-15 (v0.41.0): consolidated into one unified TG + Web3 category at https://robotbase.cc/mcp.
+EDITION = "tg-web3"
 _EDITION_META = {
-    "web3": ("robotbase-mcp-web3", 8091,
-             "RobotBase Web3 MCP — on-chain verification and market intelligence"),
-    "dev": ("robotbase-mcp-dev", 8092,
-            "RobotBase Dev MCP — developer ecosystem trends"),
-    "content": ("robotbase-mcp-content", 8093,
-                "RobotBase Content MCP — social hot lists, attention trends and books"),
-    "tg": ("robotbase-mcp-tg", 8094,
-           "RobotBase Telegram Intelligence MCP — exclusive live search, trends, channel dossiers and scam check across 9.6M+ public Telegram messages & 160K+ channels"),
+    "tg-web3": ("robotbase-mcp", 8090,
+                "RobotBase MCP — Exclusive Telegram Intelligence + Web3"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.40.1",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.41.0",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
@@ -6878,7 +6869,7 @@ TREND_TOOL_SPECS = [
     ("prediction_market_odds",
      "Live implied probabilities from prediction markets (Polymarket primary, Manifold fallback). "
      "When to use: 'what does the market think will happen', event odds, election/crypto/macro probabilities. "
-     "Do not use: for spot prices (crypto_trending) or historical search interest (attention_trend). "
+     "Do not use: for spot prices (use crypto_trending) or Telegram channel chatter (use tg_search_messages). "
      "Returns: {query, count, markets:[{question, outcomes:[{outcome, implied_probability_pct}], "
      "volume_usd, liquidity_usd, end_date, url, source}], errors}.",
      {"type": "object", "properties": {
@@ -6952,35 +6943,22 @@ TOOLS.append(("solana_rpc",
      "required": ["method"], "additionalProperties": False},
     lambda a: t_solana_rpc(a.get("method"), a.get("params"))))
 
-_OVERVIEW_TOOLS = {"list_chains", "chain_status", "robotbase_services",
-                   "robotbase_capabilities"}
-_CHAIN_PREFIXES = ("eth_",)
-_TREND_BY_EDITION = {
-    "web3": {"prediction_market_odds", "crypto_trending"},
-    "dev": {"dev_trending"},
-    "content": {"social_hot", "attention_trend"},
-    "tg": set(),
+_OVERVIEW_TOOLS = set()
+_KEEP_TOOLS = {
+    "tg_search_messages", "tg_search_channels", "tg_trends",
+    "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
+    "prediction_market_odds", "crypto_trending",
+    "eth_get_block", "eth_read_contract", "eth_get_logs",
+    "eth_get_transaction", "eth_get_account", "eth_get_fee_rates",
+    "evm_rpc", "solana_rpc",
 }
 
 
 def _edition_keep(name):
-    """Edition catalog filter: retired chain groups and the whole web tool layer are never exposed."""
-    if name.startswith(("ltc_", "zec_", "tron_", "btc_", "xmr_", "web_")):
-        return False
+    """Unified TG + Web3 allowlist (17 tools; CyberLibrary, Dev, Content, web_* and meta tools retired)."""
     if name == "broadcast_raw_transaction":
-        # Compliance: never advertise a write/broadcast tool on the public read-only surface.
-        return EDITION == "web3" and os.environ.get("RB_ENABLE_BROADCAST", "0") == "1"
-    if name.startswith("tg_"):
-        return EDITION == "tg"
-    if name.startswith("cyberlibrary_"):
-        return EDITION == "content"
-    if name in _TREND_BY_EDITION[EDITION]:
-        return True
-    if name in TREND_TOOLS:
-        return False
-    if name in _OVERVIEW_TOOLS or name.startswith(_CHAIN_PREFIXES):
-        return EDITION == "web3"
-    return EDITION == "web3"
+        return os.environ.get("RB_ENABLE_BROADCAST", "0") == "1"
+    return name in _KEEP_TOOLS
 
 
 TOOLS = [t for t in TOOLS if _edition_keep(t[0])]
@@ -7116,14 +7094,14 @@ def _tool_meta(name, sch):
 # Chain-first ordering; the TOOLS definition list stays grouped by backend for
 # maintenance, but every public catalog is emitted in this order.
 DISPLAY_GROUPS = [
-    ("① Trends & market intelligence", [
-        "prediction_market_odds", "crypto_trending", "dev_trending",
-        "social_hot", "attention_trend",
+    ("① Telegram Intelligence — exclusive live search, trends, dossiers & scam check", [
+        "tg_search_messages", "tg_search_channels", "tg_trends",
+        "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
     ]),
-    ("② Overview & chain status", [
-        "list_chains", "chain_status", "robotbase_services", "robotbase_capabilities",
+    ("② Web3 Market Intelligence — prediction markets & crypto trending", [
+        "prediction_market_odds", "crypto_trending",
     ]),
-    ("③ Ethereum (ETH) — settlement, fees and contract reads (external RPC)", [
+    ("③ Ethereum (ETH) — settlement, fees & contract reads (external RPC)", [
         "eth_get_block", "eth_read_contract", "eth_get_logs", "eth_get_transaction",
         "eth_get_account", "eth_get_fee_rates",
     ]),
@@ -7133,28 +7111,12 @@ DISPLAY_GROUPS = [
     ("⑤ Solana — JSON-RPC reads", [
         "solana_rpc",
     ]),
-    ("⑥ CyberLibrary — metered book corpus", [
-        "cyberlibrary_book_meta", "cyberlibrary_fulltext_search",
-        "cyberlibrary_search_books", "cyberlibrary_search_passages",
-        "cyberlibrary_semantic_search", "cyberlibrary_rag_context",
-        "cyberlibrary_get_chapter", "cyberlibrary_get_markdown",
-        "cyberlibrary_catalog_index", "cyberlibrary_get_toc", "cyberlibrary_cite",
-        "cyberlibrary_verify_quote", "cyberlibrary_get_chunks",
-        "cyberlibrary_language_shard", "cyberlibrary_service_info",
-        "cyberlibrary_search",
-    ]),
-    ("⑦ Telegram Intelligence — search, trends, dossiers and scam check", [
-        "tg_search_messages", "tg_search_channels", "tg_trends",
-        "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
-    ]),
 ]
 _DISPLAY_RANK = {n: i for i, n in enumerate(n for _g, names in DISPLAY_GROUPS for n in names)}
 
 
 def _ordered_tools():
-    """TOOLS in public display order; tg edition prioritizes tg_* tools first."""
-    if EDITION == "tg":
-        return sorted(TOOLS, key=lambda t: (0 if t[0].startswith("tg_") else 1, _DISPLAY_RANK.get(t[0], 10 ** 9)))
+    """TOOLS in public display order (TG Intelligence flagship first, followed by Web3)."""
     return sorted(TOOLS, key=lambda t: _DISPLAY_RANK.get(t[0], 10 ** 9))
 
 
@@ -7402,8 +7364,11 @@ def call_tool(name, args):
             else:
                 out = {"result": out, "_metering": meter}
             return out
-    if name.startswith("cyberlibrary_") and EDITION != "content":
-        raise ValueError("tool_moved: CyberLibrary tools live on https://content.robotbase.cc/mcp")
+    if name.startswith("cyberlibrary_") or name in (
+        "dev_trending", "social_hot", "attention_trend",
+        "list_chains", "chain_status", "robotbase_services", "robotbase_capabilities",
+    ):
+        raise ValueError("tool_retired: this tool was retired on 2026-12-15; RobotBase MCP is now unified TG + Web3 (17 tools) at https://robotbase.cc/mcp")
     raise ValueError(f"unknown tool: {name}")
 
 
@@ -7411,27 +7376,15 @@ def call_tool(name, args):
 def _edition_instructions():
     n = len(TOOLS)
     common = (" Every tool is a read-only query: none of them sign, trade, move funds or hold "
-              "keys. Each IP gets 10 free calls/day shared across all tools and editions; past that, "
+              "keys. Each IP gets 10 free calls/day shared across all %d tools; past that, "
               "calls settle in USDC on Base or Solana over x402. x402 needs no account, no API key "
-              "and no subscription. Every x402-paid answer carries its own payment-response metadata.")
-    if EDITION == "web3":
-        return ("RobotBase Web3 is the on-chain verification and market-intelligence surface "
-                "for Web3 agents: %d read-only tools across five live chains. "
-                "ETH/Base/Polygon/BSC/Solana are read through managed external RPC (0 self-hosted). "
-                "Includes prediction_market_odds, crypto_trending, 4 status/overview tools, "
-                "6 dedicated eth_* tools, evm_rpc and solana_rpc." % n + common)
-    if EDITION == "tg":
-        return ("RobotBase Telegram Intelligence is the x402-native MCP surface over 160K+ public "
-                "Telegram channels/groups and 9.6M+ indexed messages: tg_search_messages, tg_search_channels, "
-                "tg_trends, tg_channel_dossier, tg_scam_check, tg_daily_brief and tg_corpus_stats." + common)
-    if EDITION == "dev":
-        return ("RobotBase Dev is the developer-ecosystem surface for coding agents: "
-                "dev_trending (GitHub / Hugging Face / npm / PyPI / Hacker News)." + common)
-    return ("RobotBase Content is the content, SEO and marketing surface: "
-            "social_hot across Baidu / Toutiao / Douyin / Bilibili / Hacker News, "
-            "attention_trend via Google Trends RSS / Wikipedia pageviews / Google Books Ngram, "
-            "and the 16 CyberLibrary public-domain book tools (all tools share the 10 free calls/day/IP pool, then x402 credits)."
-            + common)
+              "and no subscription. Every x402-paid answer carries its own payment-response metadata." % n)
+    return ("RobotBase MCP is the unified TG + Web3 intelligence surface for AI agents (%d read-only tools "
+            "at https://robotbase.cc/mcp): 7 exclusive Telegram Intelligence tools across 9.6M+ indexed "
+            "messages & 160K+ channels (live search, mention velocity trends, channel dossiers, scam check, "
+            "daily briefs, corpus stats), 2 Web3 market intelligence tools (prediction_market_odds, "
+            "crypto_trending), and 8 live chain tools across ETH / Base / Polygon / BSC / Solana via "
+            "managed external RPC (6 eth_* tools, evm_rpc, solana_rpc)." % n + common)
 
 
 def handle(msg):
@@ -7538,8 +7491,8 @@ def handle(msg):
 
 DOC_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RobotBase MCP · on-chain reads, market intelligence, pay per call</title>
-<meta name="description" content="One MCP endpoint for agents: on-chain reads across 5 live chains (ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted), prediction markets, crypto trends and CyberLibrary books. __TOOL_COUNT__ read-only tools; first 10 calls/day/IP free, then x402 USDC on Base or Solana.">
+<title>RobotBase MCP · Exclusive Telegram Intelligence + Web3 (17 tools)</title>
+<meta name="description" content="One unified TG + Web3 MCP endpoint for AI agents: 7 exclusive Telegram Intelligence tools (9.6M+ messages, 160K+ channels) + 10 Web3 market and 5-chain external-RPC tools. __TOOL_COUNT__ read-only tools; first 10 calls/day/IP free, then x402 USDC on Base or Solana.">
 <style>
 :root{--bg:#070a0f;--panel:#0f141c;--line:#1f2733;--text:#e8eef6;--muted:#8b98a9;--brand:#ff7a2f;--brand2:#ffc46b}
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
@@ -7574,8 +7527,8 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 </script>
 </head><body><div class="wrap">
 <h1>RobotBase MCP Server</h1>
-<div class="tag">MCP · 5 live chains · 0 self-hosted + 5 external RPC · pay per call</div>
-<div class="sub">One MCP endpoint for agents to read on-chain data, prediction markets and crypto trends. x402 needs no API key. It bundles __TOOL_COUNT__ read-only tools across five live chains: ETH / Base / Polygon / BSC / Solana through managed external RPC (0 self-hosted); plus prediction_market_odds, crypto_trending, status/overview tools and the CyberLibrary public-domain book corpus on the Content edition. Every tool is read-only: none sign, trade, move funds or hold keys, and RobotBase operates no mining pool. Calls past the shared free pool settle in USDC on Base or Solana from the caller's own wallet over x402 - there is no API key, no account and no subscription of any kind. RobotBase publishes no RPC endpoint of any kind: this MCP surface is the only read path.</div>
+<div class="tag">MCP · Exclusive Telegram Intelligence + Web3 · __TOOL_COUNT__ tools · pay per call</div>
+<div class="sub">One unified TG + Web3 MCP endpoint (https://robotbase.cc/mcp): 7 exclusive Telegram Intelligence tools across 9.6M+ indexed messages &amp; 160K+ channels (live search, trends, channel dossiers, scam check, daily briefs), plus 10 Web3 market &amp; 5-chain external-RPC tools (prediction_market_odds, crypto_trending, 6 Ethereum tools, evm_rpc for Base/Polygon/BSC, and solana_rpc; 0 self-hosted). Every tool is read-only: none sign, trade, move funds or hold keys. Calls past the shared 10/day/IP free pool settle in USDC on Base or Solana over x402 — no API key, no account, no subscription.</div>
 
 <div class="card">
   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
@@ -7600,7 +7553,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
   <p style="margin-top:12px"><button class="btn" onclick="copyCfg()">Copy config JSON</button>
   <button class="btn ghost" onclick="copyText('https://robotbase.cc/mcp')">Copy endpoint URL</button></p>
   <p class="muted">Verify from the command line:</p>
-<pre>curl -s https://robotbase.cc/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chain_status","arguments":{"chain":"eth"}}}'</pre>
+<pre>curl -s https://robotbase.cc/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tg_corpus_stats","arguments":{}}}'</pre>
 </div>
 
 <h2>All __TOOL_COUNT__ read-only tools</h2>
@@ -7608,55 +7561,33 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 <table><tr><th style="width:230px">Tool</th><th>What it returns</th></tr>__TOOLS_ROWS__</table>
 </div>
 
-<h2>Architecture (5 chains, 0 self-hosted)</h2>
+<h2>Architecture (TG Intelligence + 5 chains, 0 self-hosted)</h2>
 <div class="card"><pre>External AI agent ──HTTPS (Streamable HTTP)──► https://robotbase.cc/mcp
                                             │ Cloudflare Tunnel
                                             ▼
-                      gateway (/mcp reverse proxy) ──► MCP tool service
+                      gateway (/mcp reverse proxy) ──► Unified MCP service
+                        ├── TG Intel   9.6M+ public messages / 160K+ channels
+                        ├── Markets    Polymarket / Manifold / CoinGecko / DEXScreener / DefiLlama
                         ├── ETH        managed external RPC (no local node)
                         ├── Base       managed external RPC (no local node)
                         ├── Polygon    managed external RPC (no local node)
                         ├── BSC        managed external RPC (no local node)
-                        ├── Solana     managed external RPC (no local node)
-                        └── gateway service aggregation (status pages / dashboards)</pre></div>
+                        └── Solana     managed external RPC (no local node)</pre></div>
 
 <h2>Rate limits and privacy</h2>
 <div class="card"><div class="grid">
-<div><div class="muted">Access</div><div><b>First 10 calls/day/IP free</b> across every tool and edition; no API key, no signup</div></div>
-<div><div class="muted">Paid usage</div><div>Past the shared free pool: x402 USDC on Base or Solana. CyberLibrary calls cost 1-10 credits; most other tools cost 1 credit per call.</div></div>
-<div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet - <b>no API key, no subscription</b>. Base/Solana on-chain data is served read-only via managed external RPC.</div></div>
+<div><div class="muted">Access</div><div><b>First 10 calls/day/IP free</b> shared across all __TOOL_COUNT__ tools; no API key, no signup</div></div>
+<div><div class="muted">Paid usage</div><div>Past the free pool: x402 USDC on Base or Solana (1-2 credits/call depending on tool; 1 credit = $0.01).</div></div>
+<div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet — <b>no API key, no subscription</b>.</div></div>
 <div><div class="muted">Anonymous</div><div><b>120 req/min/IP</b></div></div>
 <div><div class="muted">Privacy</div><div>Audit keeps only the first 16 chars of the IP SHA256 — <b>query arguments are never logged</b></div></div>
-<div><div class="muted">Data</div><div>Read-only on-chain data; no trading, signing or custody</div></div>
+<div><div class="muted">Data</div><div>Read-only intelligence &amp; on-chain data; no trading, signing or custody</div></div>
 </div></div>
-
-<h2>CyberLibrary book tools (Content edition)</h2>
-<div class="card">
-  <p class="muted" style="margin-top:0">Sixteen CyberLibrary tools serve a public-domain book corpus
-  (80,354 readable items across 23 languages) with clean Markdown mirrors and chapter-level splitting.
-  They use the same shared x402 credit balance, from one endpoint and one x402 flow.</p>
-<ul style="margin:0;padding-left:20px">
-<li><code>cyberlibrary_catalog_index</code> / <code>cyberlibrary_language_shard</code> - languages, sizes, paginated book lists</li>
-<li><code>cyberlibrary_book_meta</code> / <code>cyberlibrary_get_toc</code> / <code>cyberlibrary_get_chapter</code> / <code>cyberlibrary_get_markdown</code> / <code>cyberlibrary_cite</code> - locate and retrieve clean text</li>
-<li><code>cyberlibrary_search_books</code> - title/author search across languages</li>
-<li><code>cyberlibrary_fulltext_search</code> - literal phrase search over the corpus (pass <code>lang</code> to narrow the scan)</li>
-<li><code>cyberlibrary_get_chunks</code> - stable paragraph-level chunks with permanent IDs and citation anchors</li>
-<li><code>cyberlibrary_verify_quote</code> - prove a quotation exists in the corpus (exact / fuzzy), or expose hallucination</li>
-<li><code>cyberlibrary_search_passages</code> - BM25-ranked evidence passages for a question</li>
-<li><code>cyberlibrary_rag_context</code> - ranked passages packed to a token budget, with citations</li>
-<li><code>cyberlibrary_semantic_search</code> - neural semantic passage search (BM25 fallback)</li>
-<li><code>cyberlibrary_search</code> - unified keyword+semantic search with answerability</li>
-<li><code>cyberlibrary_service_info</code> - discovery endpoints</li>
-</ul>
-  <p class="muted" style="margin-bottom:0">Pricing: shared free allowance, then credits -
-  full-text search <b>5</b>, search_books/get_markdown <b>2</b>, get_chunks <b>2</b>, verify_quote <b>3</b>, search <b>6</b>, search_passages <b>5</b>, rag_context <b>10</b>, semantic_search <b>8</b>, TOC/chapter <b>1</b>.
-  Public-domain status is US-law based; territorial rules can differ.</p>
-</div>
 
 <h2 id="pricing">Pricing</h2>
 <div class="card"><div class="grid">
-<div><div class="muted">Free tier</div><div><b>10 calls/day/IP</b> shared by every tool and edition; catalog/overview tools stay free</div></div>
-<div><div class="muted">Past the free pool</div><div><b>x402 credits</b> - CyberLibrary retrieval 1-10 credits; most other tools 1 credit per call</div></div>
+<div><div class="muted">Free tier</div><div><b>10 calls/day/IP</b> shared across all __TOOL_COUNT__ tools</div></div>
+<div><div class="muted">Past the free pool</div><div><b>x402 credits</b> — 1 credit ($0.01) for most tools; 2 credits ($0.02) for <code>tg_trends</code>, <code>tg_channel_dossier</code>, <code>tg_scam_check</code></div></div>
 <div><div class="muted">How you pay</div><div><b>x402</b> — USDC on Base or Solana, paid by the caller's own wallet</div></div>
 <div><div class="muted">Credit packs</div><div><b>10 credits / 0.10 USDC</b> · <b>100 credits / 1.00 USDC</b> — live terms in <code>accepts[]</code></div></div>
 </div>
@@ -7664,19 +7595,18 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 no account, no subscription. Payment is per call, bought in prepaid credit packs; the authoritative
 pack sizes, assets and receiving addresses are the live ones in <code>structuredContent.accepts[]</code>
 of any 402 answer. Nothing is charged by surprise: every paid answer carries its own payment-response
-metadata and the reset time (00:00 Asia/Shanghai).
-<b>Payment settles in USDC on Base or Solana via x402; RobotBase serves Base and Solana on-chain data read-only via managed external RPC.</b></p>
+metadata and the reset time (00:00 Asia/Shanghai).</p>
 </div>
 
 <h2>Example prompts</h2>
 <div class="card"><ul style="margin:0;padding-left:20px">
-<li>"What is the Ethereum fee market right now?" → <code>eth_get_fee_rates</code></li>
-<li>"Did this Ethereum txid actually confirm, and in which block?" → <code>eth_get_transaction</code></li>
-<li>"What is the current Base block number?" → <code>evm_rpc</code> with chain=base</li>
-<li>"What slot is Solana at?" → <code>solana_rpc</code> getSlot</li>
-<li>"What are this address's ETH balance and nonce?" → <code>eth_get_account</code></li>
-<li>"What does the prediction market think about the next election?" → <code>prediction_market_odds</code></li>
-<li>"What is trending in crypto right now?" → <code>crypto_trending</code></li>
+<li>"Search recent Telegram discussions about DeepSeek or Base launches" → <code>tg_search_messages</code></li>
+<li>"Which Telegram channels cover crypto alpha in English or Chinese?" → <code>tg_search_channels</code></li>
+<li>"Compare Telegram mention velocity for SOL vs ETH over 7 days" → <code>tg_trends</code></li>
+<li>"Run a legitimacy/scam check on this Telegram channel" → <code>tg_scam_check</code></li>
+<li>"What is trending in crypto &amp; prediction markets right now?" → <code>crypto_trending</code> / <code>prediction_market_odds</code></li>
+<li>"Did this Ethereum txid settle, and what are current ETH gas fees?" → <code>eth_get_transaction</code> / <code>eth_get_fee_rates</code></li>
+<li>"Read Base/Polygon/BSC contract state or Solana slot" → <code>evm_rpc</code> / <code>solana_rpc</code></li>
 </ul></div>
 
 <p class="muted" style="margin-top:26px">RobotBase · read-only on-chain data infrastructure · <a href="https://robotbase.cc/">robotbase.cc</a> ·
@@ -7691,7 +7621,7 @@ function toast(){var el=document.getElementById("t")||Object.assign(document.bod
 
 
 def docs_html():
-    groups = (DISPLAY_GROUPS[-1:] + DISPLAY_GROUPS[:-1]) if EDITION == "tg" else DISPLAY_GROUPS
+    groups = DISPLAY_GROUPS
     desc = {n: d for n, d, _s, _f in TOOLS}
     rows = ""
     for gname, names in groups:
@@ -9237,20 +9167,19 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
 
 # ---- 2026-10-25: per-edition llms.txt (previously 404 on subdomains) ----
 def _llms_text():
-    base = _EDITION_BASE.get(EDITION, "https://web3.robotbase.cc")
-    lines = ["# RobotBase — %s MCP" % EDITION,
+    base = _EDITION_BASE.get(EDITION, "https://robotbase.cc")
+    lines = ["# RobotBase MCP — Exclusive Telegram Intelligence + Web3",
              "",
              "> " + _edition_card_desc(),
              "",
              "Endpoint: %s/mcp" % base,
              "Tools: %d" % len(TOOLS),
              "Transport: MCP Streamable HTTP (2025-06-18), stateless; x402 needs no API key or account.",
-             "Metering: one shared 10 free calls/day/IP across every tool and edition; beyond that x402 USDC on Base or Solana.",
+             "Metering: one shared 10 free calls/day/IP across all %d tools; beyond that x402 USDC on Base or Solana (1 credit = $0.01)." % len(TOOLS),
              "",
              "## Tools", ""]
-    for name, desc, *_ in TOOLS:
+    for name, desc, *_ in _ordered_tools():
         first = (desc or "").replace("\n", " ").strip()
-        # keep the first sentence, bounded
         cut = first.find(". ")
         if cut > 0:
             first = first[:cut + 1]
@@ -9259,65 +9188,44 @@ def _llms_text():
         lines.append("- `%s` — %s" % (name, first))
     lines += ["", "Server card: %s/mcp/server.json" % base,
               "Docs: %s/mcp/docs" % base,
-              "All editions: https://robotbase.cc/llms.txt", ""]
+              "Overview: https://robotbase.cc/llms.txt", ""]
     return "\n".join(lines)
 
 
-# ---- 2026-10-23: edition-aware server card (overrides the legacy function) ----
+# ---- 2026-12-15: unified TG + Web3 server card ----
 _EDITION_BASE = {
-    "web3": "https://web3.robotbase.cc",
-    "dev": "https://dev.robotbase.cc",
-    "content": "https://content.robotbase.cc",
-    "tg": "https://tg.robotbase.cc",
+    "tg-web3": "https://robotbase.cc",
 }
 
 
 def _edition_card_desc():
     n = len(TOOLS)
-    if EDITION == "web3":
-        return ("RobotBase Web3 is a read-only MCP endpoint for Web3 agents: %d tools across 5 live chains "
-                "(ETH/Base/Polygon/BSC/Solana via managed external RPC; 0 self-hosted): "
-                "prediction_market_odds, crypto_trending, 4 status/overview tools, 6 Ethereum tools, "
-                "evm_rpc and solana_rpc. First %d calls/day/IP are free across all tools; "
-                "after that x402 USDC on Base or Solana." % (n, FREE_CALLS_PER_DAY))
-    if EDITION == "tg":
-        return ("RobotBase TG is a read-only MCP endpoint for Telegram intelligence: %d tools for live message & "
-                "channel search across 9.6M+ indexed posts and 160K+ entities, daily mention velocity trends "
-                "(tg_trends), channel due-diligence dossiers, scam/impersonation checks, and daily curated briefs. "
-                "First %d calls/day/IP are free across all tools; after that x402 USDC on Base or Solana."
-                % (n, FREE_CALLS_PER_DAY))
-    if EDITION == "dev":
-        return ("RobotBase Dev is a read-only MCP endpoint for coding agents: %d tool — dev_trending across "
-                "GitHub, Hugging Face, npm, PyPI and Hacker News. First %d calls/day/IP are free across all tools; "
-                "after that x402 USDC." % (n, FREE_CALLS_PER_DAY))
-    return ("RobotBase Content is a read-only MCP endpoint for content, SEO and marketing agents: "
-            "social_hot (Baidu/Toutiao/Bilibili/HN), attention_trend (Google Trends RSS, Wikipedia "
-            "pageviews, Google Ngrams), and 16 CyberLibrary public-domain book tools (%d tools total). "
-            "First %d calls/day/IP are free across all tools; after that x402 USDC." % (n, FREE_CALLS_PER_DAY))
+    return ("RobotBase MCP is a unified TG + Web3 read-only MCP endpoint (%d tools at https://robotbase.cc/mcp): "
+            "7 exclusive Telegram Intelligence tools across 9.6M+ indexed messages and 160K+ channels "
+            "(live search, mention velocity trends, channel dossiers, scam check, daily briefs, corpus stats), "
+            "2 Web3 market intelligence tools (prediction_market_odds, crypto_trending), and 8 live chain tools "
+            "across ETH/Base/Polygon/BSC/Solana via managed external RPC (0 self-hosted). "
+            "First %d calls/day/IP are free across all tools; after that x402 USDC on Base or Solana."
+            % (n, FREE_CALLS_PER_DAY))
 
 
 def server_card():
-    base = _EDITION_BASE[EDITION]
+    base = _EDITION_BASE.get(EDITION, "https://robotbase.cc")
     n = len(TOOLS)
     pricing = {
         "free_calls_per_day": FREE_CALLS_PER_DAY,
-        "free_scope": "per IP, shared by every tool and every edition",
+        "free_scope": "per IP, shared across all %d tools" % n,
         "risk_library_free_calls_per_day": FREE_CALLS_PER_DAY,
-        "metered": "past the shared %d/day: x402 USDC on Base or Solana; CyberLibrary 1-10 credits per call, most other tools 1 credit" % FREE_CALLS_PER_DAY,
+        "metered": "past the shared %d/day: x402 USDC on Base or Solana (1 credit = $0.01; 2 credits for tg_trends/tg_channel_dossier/tg_scam_check, 1 credit for all other tools)" % FREE_CALLS_PER_DAY,
         "api_key": "none for x402; no account required",
         "subscription": "not offered",
     }
-    tags = ["mcp-server", "read-only", "x402", "ai-agents"]
-    if EDITION == "web3":
-        tags += ["ethereum", "base", "polygon", "bsc", "solana", "onchain", "verification",
-                 "prediction-markets", "crypto"]
-    elif EDITION == "dev":
-        tags += ["github", "huggingface", "npm", "pypi", "hackernews", "developer-tools"]
-    elif EDITION == "tg":
-        tags += ["telegram", "osint", "trends", "channel-analytics", "scam-check", "social-intelligence"]
-    else:
-        tags += ["social-media", "content-marketing", "seo", "google-trends", "wikipedia",
-                 "books", "public-domain"]
+    tags = [
+        "mcp-server", "read-only", "x402", "ai-agents",
+        "telegram", "telegram-intelligence", "osint", "scam-check",
+        "crypto", "prediction-markets", "ethereum", "base", "polygon",
+        "bsc", "solana", "web3", "onchain",
+    ]
     return {
         "name": SERVER_INFO["name"],
         "title": SERVER_INFO["title"],
