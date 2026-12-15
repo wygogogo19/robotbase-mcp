@@ -6870,7 +6870,7 @@ TREND_TOOL_SPECS = [
      "Returns: {query, count, markets:[{question, outcomes:[{outcome, implied_probability_pct}], "
      "volume_usd, liquidity_usd, end_date, url, source}], errors}.",
      {"type": "object", "properties": {
-         "query": {"type": "string", "description": "Optional event/topic search, e.g. 'bitcoin ETF 2026'."},
+         "query": {"type": "string", "description": "Optional event/topic search, e.g. 'election outcome 2026'."},
          "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5}},
       "additionalProperties": False}, lambda a: t_prediction_market_odds(a.get("query"), a.get("limit", 5))),
     ("crypto_trending",
