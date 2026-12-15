@@ -8,7 +8,7 @@ description: >-
   Intelligence tools (9.6M+ public messages & 160K+ channels: search, mention velocity trends,
   channel dossiers, scam checks & daily briefs) with 10 Web3 market & 5-chain external-RPC
   tools (ETH/Base/Polygon/BSC/Solana). Shared 10 free calls/day/IP; then x402 USDC.
-version: 0.41.0
+version: 0.41.1
 license: MIT
 homepage: https://robotbase.cc/mcp
 repository: https://github.com/wygogogo19/robotbase-mcp

@@ -1,5 +1,7 @@
 # Installing RobotBase MCP (Unified TG + Web3 — 17 Tools)
 
+_Version: v0.41.1 (2026-12-15)_
+
 RobotBase provides one remote Streamable HTTP endpoint combining **exclusive Telegram
 Intelligence** across **9.6M+ indexed public messages & 160K+ channels** with **Web3 market
 signals and 5-chain external-RPC verification**. No API key, no account, no local install required.

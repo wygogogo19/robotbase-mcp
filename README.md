@@ -1,8 +1,9 @@
 # RobotBase MCP — Exclusive Telegram Intelligence + Web3 (17 Tools)
 
-> **Status 2026-12-15 — v0.41.0.**
+> **Status 2026-12-15 — v0.41.1.**
 > **Consolidated into one high-signal `TG + Web3` surface at [`https://robotbase.cc/mcp`](https://robotbase.cc/mcp):** **7 exclusive Telegram Intelligence tools** across **9.6M+ indexed public messages & 160K+ channels** fused directly with **10 Web3 market and 5-chain verification tools** (Ethereum, Base, Polygon, BSC, Solana via managed external RPC; **0 self-hosted nodes**).
 > Generic tools (CyberLibrary, Dev trends, social/attention hotlists, redundant status/meta wrappers) and scattered edition subdomains have been retired.
+> **v0.41.1 note:** removed the retired web-tool implementation, web provider clients/config, web-only databases and legacy web billing keys; the 17-tool surface and x402 pricing are unchanged.
 
 ---
 
