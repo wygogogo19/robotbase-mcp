@@ -54,10 +54,10 @@ _EDITION_META = {
     "content": ("robotbase-mcp-content", 8093,
                 "RobotBase Content MCP — social hot lists, attention trends and books"),
     "tg": ("robotbase-mcp-tg", 8094,
-           "RobotBase Telegram Intelligence MCP — live search, trends, channel dossiers and scam check across 8.4M+ public Telegram messages"),
+           "RobotBase Telegram Intelligence MCP — live search, trends, channel dossiers and scam check across 9.6M+ public Telegram messages"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.39.0",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.39.1",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
@@ -7421,8 +7421,8 @@ def _edition_instructions():
                 "Includes prediction_market_odds, crypto_trending, 4 status/overview tools, "
                 "6 dedicated eth_* tools, evm_rpc and solana_rpc." % n + common)
     if EDITION == "tg":
-        return ("RobotBase Telegram Intelligence is the x402-native MCP surface over 153K+ public "
-                "Telegram channels/groups and 8.4M+ indexed messages: tg_search_messages, tg_search_channels, "
+        return ("RobotBase Telegram Intelligence is the x402-native MCP surface over 160K+ public "
+                "Telegram channels/groups and 9.6M+ indexed messages: tg_search_messages, tg_search_channels, "
                 "tg_trends, tg_channel_dossier, tg_scam_check, tg_daily_brief and tg_corpus_stats." + common)
     if EDITION == "dev":
         return ("RobotBase Dev is the developer-ecosystem surface for coding agents: "
@@ -9282,7 +9282,7 @@ def _edition_card_desc():
                 "after that x402 USDC on Base or Solana." % (n, FREE_CALLS_PER_DAY))
     if EDITION == "tg":
         return ("RobotBase TG is a read-only MCP endpoint for Telegram intelligence: %d tools for live message & "
-                "channel search across 8.4M+ indexed posts and 153K+ entities, daily mention velocity trends "
+                "channel search across 9.6M+ indexed posts and 160K+ entities, daily mention velocity trends "
                 "(tg_trends), channel due-diligence dossiers, scam/impersonation checks, and daily curated briefs. "
                 "First %d calls/day/IP are free across all tools; after that x402 USDC on Base or Solana."
                 % (n, FREE_CALLS_PER_DAY))

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Telegram Intelligence tool pack for RobotBase MCP (tg edition).
 
-Backed by CT 9108 qusou internal intelligence API (153K+ indexed public Telegram
-channels/groups/bots and 8.4M+ indexed messages). Standard library only.
+Backed by CT 9101 qusou internal intelligence API (160K+ indexed public Telegram
+channels/groups/bots and 9.6M+ indexed messages). Standard library only.
 """
 
 from __future__ import annotations
@@ -186,7 +186,7 @@ def _t_corpus_stats(_a: dict[str, Any]) -> dict[str, Any]:
 TG_TOOL_SPECS = [
     (
         "tg_search_messages",
-        "Search 8.4M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. "
+        "Search 9.6M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. "
         "When to use: finding real-time public Telegram discussions, alpha calls, leaks/news, Chinese/English community chatter, or product feedback across Telegram. "
         "Do not use: for on-chain transactions (use web3.robotbase.cc/mcp). "
         "Returns: deduplicated message snippets, view/forward counts, UTC+8 timestamps, and direct t.me links. "
@@ -207,7 +207,7 @@ TG_TOOL_SPECS = [
     ),
     (
         "tg_search_channels",
-        "Search and rank 153K+ public Telegram channels, groups, and bots by keyword, kind, language, and member count. "
+        "Search and rank 160K+ public Telegram channels, groups, and bots by keyword, kind, language, and member count. "
         "When to use: discovering authoritative Telegram channels, niche communities, project groups, or bots in any topic or language. "
         "Do not use: for individual message text search (use tg_search_messages). "
         "Returns: entity ID, @username, title, clean description, member_count, quality_score, and t.me URL. "

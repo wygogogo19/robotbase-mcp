@@ -3,7 +3,7 @@
 RobotBase provides four remote MCP editions: on-chain reads on 5 live chains
 (ETH/Base/Polygon/BSC/Solana via managed external RPC; **0 self-hosted nodes**) plus prediction
 markets and crypto trends on Web3, developer trends on Dev, 80k+ public-domain books and social
-trends on Content, and Telegram intelligence (8.4M+ messages, 153K+ channels) on TG.
+trends on Content, and Telegram intelligence (9.6M+ messages, 160K+ channels) on TG.
 No API key, no account, no local process or container is required for the hosted endpoints.
 BTC and XMR are retired (no nodes, no tools, no data).
 

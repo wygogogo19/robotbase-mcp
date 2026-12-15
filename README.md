@@ -1,6 +1,6 @@
 # RobotBase MCP Server
 
-> **Status 2026-12-15 — v0.39.0.** Hosted Web3 serves **14 read-only tools across 5 live chains**
+> **Status 2026-12-15 — v0.39.1.** Hosted Web3 serves **14 read-only tools across 5 live chains**
 > (ETH / Base / Polygon / BSC / Solana via managed external RPC, **0 self-hosted**), alongside
 > Dev (**1** tool), Content (**18** tools) and Telegram Intelligence (**7** tools).
 > `server_editions.py` + `tg_tools.py` are the full hosted multi-edition implementation.
@@ -8,6 +8,7 @@
 > endpoint, still contains retired chains and retired tool groups, and must not be used in production.
 
 ## Changelog
+- **2026-12-15 — v0.39.1**: updated Telegram Intelligence corpus metrics to **9.6M+ indexed messages / 160K+ channels** (`tg_tools.py`, `server_editions.py`, docs), switched its public site links to `https://qusou.app`, restored the 7 `tg_*` entries in `x402-resources.json`, and synced all 5 MCP Registry manifests.
 - **2026-12-15 — v0.39.0**: retired 17 auxiliary tools and their backend services. The surface is now focused on chain reads, market data, Telegram intelligence and the book corpus: **Web3 14 / Dev 1 / Content 18 / TG 7**. The shared 10-call free pool and x402 settlement are unchanged.
 - **2026-12-15 — v0.38.1**: added the fourth hosted MCP edition **Telegram Intelligence** (`https://tg.robotbase.cc/mcp`, 7 `tg_*` tools) via `tg_tools.py`, added `RB_PUBLIC_MCP_URL` support to `x402_pay.py`, and added `io.github.wygogogo19/robotbase-tg` to the MCP Registry manifests.
 - **2026-12-15 — v0.38.0**: retired the self-hosted BTC (9382) and XMR (9381) nodes together with robotbase.cc's BTC/XMR surface. Hosted Web3 moved to 5 chains, all read through managed external RPC, and the optional XMR prepaid key was removed. x402 still settles in USDC on Base or Solana.
@@ -22,7 +23,7 @@
 | **Web3** | `https://web3.robotbase.cc/mcp` | **14** | Ethereum / Base / Polygon / BSC / Solana reads, prediction markets, crypto trends |
 | **Dev** | `https://dev.robotbase.cc/mcp` | **1** | developer ecosystem trends |
 | **Content** | `https://content.robotbase.cc/mcp` | **18** | social hot lists, attention trends, CyberLibrary |
-| **TG** | `https://tg.robotbase.cc/mcp` | **7** | Telegram intelligence: 8.4M+ messages, 153K+ channels, trends, dossiers, scam check |
+| **TG** | `https://tg.robotbase.cc/mcp` | **7** | Telegram intelligence: 9.6M+ messages, 160K+ channels, trends, dossiers, scam check |
 | Compatibility alias | `https://robotbase.cc/mcp` | **14** | alias of the Web3 edition |
 
 Each edition exposes only its own tools; the 10-call free pool and x402 settlement are shared.
@@ -50,7 +51,7 @@ No raw RPC endpoint is published. Every read path is the MCP surface.
 
 - **Dev (1):** `dev_trending` — GitHub / Hugging Face / npm / PyPI / Hacker News trends.
 - **Content (18):** `social_hot`, `attention_trend`, and the 16 CyberLibrary public-domain book tools (catalog, TOC, chapter, Markdown, citations, retrieval and search within the corpus).
-- **TG (7):** `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across 8.4M+ indexed public messages and 153K+ channels/groups/bots.
+- **TG (7):** `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across 9.6M+ indexed public messages and 160K+ channels/groups/bots.
 
 Example calls:
 
