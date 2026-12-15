@@ -5562,6 +5562,13 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
                                      "application/json; charset=utf-8", 300)
         if _path.rstrip("/") in ("/mcp/docs", "/docs"):
             return self._send(200, docs_html(), "text/html; charset=utf-8", {"Vary": "Accept"})
+        if _path == "/openapi.json":
+            return self._send_cached(
+                "openapi_spec",
+                lambda: json.dumps(build_openapi_spec(), ensure_ascii=False),
+                "application/json; charset=utf-8",
+                300,
+            )
         return self._send(404, json.dumps({"error": "not_found",
                                           "hint": "MCP endpoint: POST https://robotbase.cc/mcp; "
                                                   "docs: https://robotbase.cc/mcp/docs"}),
@@ -5584,6 +5591,8 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
         raw = self.rfile.read(n) if n else b"{}"
         plan = self._plan()
         path = urllib.parse.urlsplit(self.path or "/").path
+        if path in X402_ROUTE_MAP:
+            return self._handle_x402_rest(path, raw, plan)
         if path not in ("", "/", "/mcp", "/mcp/"):
             return self._send(404, json.dumps({"jsonrpc": "2.0", "id": None,
                                                "error": {"code": -32000, "message": "not found"}}))
@@ -5661,6 +5670,89 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
             sse = "event: message\ndata: " + body + "\n\n"
             return self._send(200, sse, "text/event-stream; charset=utf-8", {"Cache-Control": "no-store"})
         return self._send(200, body)
+
+    def _handle_x402_rest(self, path, raw, plan):
+        spec = X402_ROUTE_MAP[path]
+        route_path, tool_name, example_body, tags, _summary = spec
+        _REQ.ip = self._request_ip()
+        _REQ.plan = plan
+        _REQ.ua = (self.headers.get("User-Agent") or "")[:160]
+        _REQ.authorization = ""
+        _REQ.client = "http-x402"
+        _REQ.err = ""
+        if not self._rate_ok(RATE_LIMIT_PER_MIN):
+            return self._send(429, json.dumps({"error": "rate_limited", "retry_after_sec": 60}),
+                              extra={"Retry-After": "60"})
+        pay_hdr = (self.headers.get("Payment-Signature") or self.headers.get("X-Payment") or "").strip()
+        if not pay_hdr:
+            ch = _x402_http_challenge(
+                route_path, tool_name, example_body, tags,
+                "Payment Required. Pay 0.10 or 1.00 USDC via x402 on Base or Solana for reusable call credits.",
+            )
+            b64 = base64.b64encode(json.dumps(ch, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            return self._send(402, json.dumps(ch, ensure_ascii=False), "application/json; charset=utf-8", extra={
+                "Payment-Required": b64,
+                "Access-Control-Expose-Headers": "Payment-Required, Payment-Response",
+            })
+        payment_obj = _parse_x402_http_header(pay_hdr)
+        if payment_obj is None:
+            ch = _x402_http_challenge(route_path, tool_name, example_body, tags, "Malformed x402 payment header.")
+            b64 = base64.b64encode(json.dumps(ch, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            return self._send(402, json.dumps(ch, ensure_ascii=False), "application/json; charset=utf-8", extra={
+                "Payment-Required": b64,
+                "Access-Control-Expose-Headers": "Payment-Required, Payment-Response",
+            })
+        if x402_pay is None or not x402_pay.enabled():
+            return self._send(503, json.dumps({"error": "x402_unavailable"}), "application/json; charset=utf-8")
+        try:
+            body_args = json.loads(raw.decode("utf-8") or "{}") if raw.strip() else {}
+            if not isinstance(body_args, dict):
+                return self._send(400, json.dumps({"error": "invalid_body", "message": "JSON object expected"}))
+        except Exception:
+            return self._send(400, json.dumps({"error": "invalid_json"}))
+        bad = _metered_precheck(tool_name, body_args)
+        if bad is not None:
+            return self._send(400, json.dumps(bad, ensure_ascii=False))
+        res = x402_pay.try_pay(tool_name, payment_obj)
+        if not res.get("ok"):
+            reason = str(res.get("reason") or "invalid_payment")
+            ch = _x402_http_challenge(route_path, tool_name, example_body, tags, f"Payment rejected: {reason}")
+            ch["reason"] = reason
+            b64 = base64.b64encode(json.dumps(ch, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            return self._send(402, json.dumps(ch, ensure_ascii=False), "application/json; charset=utf-8", extra={
+                "Payment-Required": b64,
+                "Access-Control-Expose-Headers": "Payment-Required, Payment-Response",
+            })
+        need = _tool_points(tool_name, body_args)
+        if x402_pay.balance(res["payer"]) < need:
+            ch = _x402_http_challenge(route_path, tool_name, example_body, tags, "Insufficient credits for this tool.")
+            ch["reason"] = "insufficient_credit"
+            b64 = base64.b64encode(json.dumps(ch, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            return self._send(402, json.dumps(ch, ensure_ascii=False), "application/json; charset=utf-8", extra={
+                "Payment-Required": b64,
+                "Access-Control-Expose-Headers": "Payment-Required, Payment-Response",
+            })
+        fn = next((t[3] for t in TOOLS if t[0] == tool_name), None)
+        if fn is None:
+            return self._send(404, json.dumps({"error": "tool_not_found"}))
+        t0 = time.time()
+        try:
+            out = fn(body_args)
+            left = x402_pay.spend(res["payer"], tool_name, need)
+            pay_resp = {"success": True, "transaction": res.get("tx", ""), "payer": res["payer"],
+                        "credit_remaining": left, "points_charged": need}
+            if isinstance(out, dict):
+                out["_x402"] = {**pay_resp, "charged_this_call": True}
+            log_call(tool_name, True, int((time.time() - t0) * 1000), _REQ.ip, plan, _REQ.ua, "http-x402", "")
+            pr_b64 = base64.b64encode(json.dumps(pay_resp, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            return self._send(200, json.dumps(out, ensure_ascii=False, default=str),
+                              "application/json; charset=utf-8", extra={
+                                  "Payment-Response": pr_b64,
+                                  "Access-Control-Expose-Headers": "Payment-Required, Payment-Response",
+                              })
+        except Exception as exc:  # noqa: BLE001
+            log_call(tool_name, False, int((time.time() - t0) * 1000), _REQ.ip, plan, _REQ.ua, "http-x402", str(exc)[:180])
+            return self._send(500, json.dumps({"error": f"{type(exc).__name__}: {str(exc)[:180]}"}))
 
 # ---- 2026-10-25: per-edition llms.txt (previously 404 on subdomains) ----
 def _llms_text():
@@ -5741,6 +5833,168 @@ def server_card():
         "pricing": pricing,
         "tool_count": n,
         "tools": [{"name": t[0], "description": t[1]} for t in _ordered_tools()],
+    }
+
+
+X402_REST_ROUTES = [
+    ("/api/x402/tg/alpha-radar", "tg_alpha_radar", {"category": "all", "hours": 24, "limit": 10}, ["Telegram", "Web3"], "Scan surging Telegram tickers, EVM contracts & AI GitHub repos"),
+    ("/api/x402/tg/search-messages", "tg_search_messages", {"query": "Solana", "days": 7, "limit": 5}, ["Telegram"], "Search 9.6M+ indexed public Telegram channel and group messages"),
+    ("/api/x402/tg/search-channels", "tg_search_channels", {"query": "crypto", "kind": "channel", "limit": 5}, ["Telegram"], "Search and rank 160K+ public Telegram channels, groups, and bots"),
+    ("/api/x402/tg/trends", "tg_trends", {"keywords": ["BTC", "Solana"], "days": 7}, ["Telegram"], "Compare daily Telegram mention velocity and momentum for 1-5 keywords"),
+    ("/api/x402/tg/channel-dossier", "tg_channel_dossier", {"identifier": "@QuSouMovie"}, ["Telegram"], "Get structured due-diligence dossier on a Telegram channel or group"),
+    ("/api/x402/tg/scam-check", "tg_scam_check", {"target": "@QuSouMovie"}, ["Telegram", "Security"], "Run heuristic scam, impersonation, and risk check on a Telegram target"),
+    ("/api/x402/tg/daily-brief", "tg_daily_brief", {"lang": "en"}, ["Telegram"], "Fetch Qusou's curated daily Telegram intelligence digest"),
+    ("/api/x402/web3/prediction-market-odds", "prediction_market_odds", {"query": "bitcoin", "limit": 5}, ["Web3"], "Fetch live Polymarket / Manifold implied probabilities"),
+    ("/api/x402/web3/crypto-trending", "crypto_trending", {"limit": 10}, ["Web3"], "Fetch CoinGecko trending coins, top markets, TVL, and Fear & Greed"),
+]
+X402_ROUTE_MAP = {r[0]: r for r in X402_REST_ROUTES}
+
+
+def _parse_x402_http_header(raw_hdr):
+    s = (raw_hdr or "").strip()
+    if not s:
+        return None
+    if s.startswith("{"):
+        try:
+            obj = json.loads(s)
+            return obj if isinstance(obj, dict) else None
+        except Exception:
+            return None
+    try:
+        padded = s + "=" * (-len(s) % 4)
+        obj = json.loads(base64.b64decode(padded).decode("utf-8"))
+        return obj if isinstance(obj, dict) else None
+    except Exception:
+        return None
+
+
+def _x402_http_challenge(route_path, tool_name, example_body, tags, error_msg):
+    tool_entry = next((t for t in TOOLS if t[0] == tool_name), None)
+    desc = tool_entry[1] if tool_entry else f"RobotBase {tool_name}"
+    in_sch = _schema_normalize(tool_entry[2]) if tool_entry else {"type": "object", "properties": {}}
+    return {
+        "x402Version": 2,
+        "error": error_msg,
+        "resource": {
+            "url": "https://robotbase.cc" + route_path,
+            "method": "POST",
+            "description": desc[:240],
+            "mimeType": "application/json",
+            "tags": list(tags),
+            "serviceName": "RobotBase",
+        },
+        "accepts": x402_pay.all_requirements() if (x402_pay is not None and x402_pay.enabled()) else [],
+        "extensions": {
+            "bazaar": {
+                "info": {
+                    "input": {
+                        "type": "http",
+                        "method": "POST",
+                        "bodyType": "json",
+                        "body": example_body,
+                    }
+                },
+                "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "type": "object",
+                    "properties": {
+                        "input": {
+                            "type": "object",
+                            "properties": {
+                                "type": {"const": "http"},
+                                "method": {"const": "POST"},
+                                "bodyType": {"const": "json"},
+                                "body": in_sch,
+                            },
+                            "required": ["type", "method", "bodyType", "body"],
+                        }
+                    },
+                    "required": ["input"],
+                },
+            }
+        },
+    }
+
+
+def build_openapi_spec():
+    tool_lookup = {t[0]: t for t in TOOLS}
+    paths = {
+        "/mcp/tools": {
+            "get": {
+                "operationId": "list_mcp_tools",
+                "security": [],
+                "tags": ["Discovery"],
+                "summary": "List all 18 RobotBase MCP tools (free catalog)",
+                "responses": {
+                    "200": {
+                        "description": "Compact MCP tool catalog JSON",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "tools": {"type": "array", "items": {"type": "object"}},
+                                    },
+                                }
+                            }
+                        },
+                    }
+                },
+            }
+        }
+    }
+    for route_path, tool_name, example_body, tags, summary in X402_REST_ROUTES:
+        t_entry = tool_lookup.get(tool_name)
+        desc = t_entry[1] if t_entry else summary
+        in_sch = _schema_normalize(t_entry[2]) if t_entry else {"type": "object", "properties": {}}
+        out_sch = TOOL_OUTPUT_SCHEMAS.get(tool_name, {"type": "object", "additionalProperties": True})
+        is_req = bool(in_sch.get("required"))
+        paths[route_path] = {
+            "post": {
+                "operationId": tool_name,
+                "summary": summary,
+                "description": desc,
+                "tags": list(tags),
+                "x-payment-info": {
+                    "price": {"mode": "fixed", "currency": "USD", "amount": "0.100000"},
+                    "protocols": [{"x402": {}}],
+                },
+                "requestBody": {
+                    "required": is_req,
+                    "content": {
+                        "application/json": {
+                            "schema": in_sch,
+                            "example": example_body,
+                        }
+                    },
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response",
+                        "content": {"application/json": {"schema": out_sch}},
+                    },
+                    "402": {
+                        "description": "Payment Required — x402 v2 Payment-Required header (Base USDC or Solana USDC)"
+                    },
+                },
+            }
+        }
+    return {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "RobotBase — Exclusive Telegram Intelligence + Web3 API",
+            "version": SERVER_INFO["version"],
+            "description": "Exclusive Telegram Intelligence across 9.6M+ indexed public messages and 160K+ channels fused with Web3 market signals and 5-chain verification.",
+            "x-guidance": (
+                "Paid REST routes (/api/x402/*) return an HTTP 402 x402 v2 Payment-Required challenge on Base or Solana USDC. "
+                "Settling one 0.10 USDC pack issues 10 reusable credits tied to the signed payment payload (tg_alpha_radar=3 credits; "
+                "tg_trends/tg_channel_dossier/tg_scam_check=2 credits; all other tools=1 credit) — resend the same Payment-Signature header across calls until spent. "
+                "All 18 tools (including ETH/Base/Polygon/BSC/Solana RPC) are also available over MCP Streamable HTTP at POST https://robotbase.cc/mcp with 10 free calls/day/IP."
+            ),
+            "contact": {"email": "ops@robotbase.cc", "url": "https://robotbase.cc/"},
+        },
+        "servers": [{"url": "https://robotbase.cc"}],
+        "paths": paths,
     }
 
 
