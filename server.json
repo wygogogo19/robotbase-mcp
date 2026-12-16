@@ -1,8 +1,8 @@
 {
   "name": "robotbase-mcp",
   "title": "RobotBase MCP — Exclusive Telegram Intelligence",
-  "version": "0.43.2",
-  "description": "RobotBase MCP is an exclusive Telegram Intelligence read-only MCP endpoint (8 tools at https://robotbase.cc/mcp) across 13.6M+ indexed public messages and 209K+ channels: alpha radar, live search, channel discovery, mention velocity trends, channel dossiers, scam check, daily briefs, and corpus stats. First 1,000 calls/day/IP are free across all tools; after that x402 USDC (Base/Solana) or Pro monthly ($29-$99/mo).",
+  "version": "0.43.3",
+  "description": "RobotBase MCP is an exclusive Telegram Intelligence read-only MCP endpoint (8 tools at https://robotbase.cc/mcp) across 16M+ indexed public messages and 220K+ channels: alpha radar, live search, channel discovery, mention velocity trends, channel dossiers, scam check, daily briefs, and corpus stats. First 100 calls/day/IP are free across all tools; after that x402 USDC (Base/Solana) or Pro monthly ($29-$99/mo).",
   "homepage": "https://robotbase.cc/mcp/docs",
   "transport": {
     "type": "streamable-http",
@@ -39,10 +39,10 @@
     "scam-check"
   ],
   "pricing": {
-    "free_calls_per_day": 1000,
+    "free_calls_per_day": 100,
     "free_scope": "per IP, shared across all 8 tools",
-    "risk_library_free_calls_per_day": 10,
-    "metered": "past the shared 1,000/day: flat 1 credit ($0.01 USDC) per call across all 8 tools via x402 on Base or Solana (aligned with https://qusou.app/mcp)",
+    "risk_library_free_calls_per_day": 100,
+    "metered": "past the shared 100/day: flat 1 credit ($0.01 USDC) per call across all 8 tools via x402 on Base or Solana (aligned with https://qusou.app/mcp)",
     "api_key": "none for x402; no account required",
     "subscription": "optional Pro/Custom plans ($29-$99/mo) via admin@robotbase.cc"
   },
@@ -50,35 +50,35 @@
   "tools": [
     {
       "name": "tg_alpha_radar",
-      "description": "Proactively scan 209K+ public Telegram channels over the last 6h or 24h for surging tickers ($SOL, etc.), EVM contract addresses (0x...), and trending AI/open-source GitHub repositories — without needing a keyword beforehand. When to use: discovering newly heating crypto narratives, token cashtags, EVM contract mentions, or open-source AI buzz across independent public Telegram channels. Do not use: for full-text lookup of a specific known phrase (use tg_search_messages) or single-channel audits (use tg_channel_dossier). Returns: ranked surging signals with kind (ticker/contract/github), score, unique_channels, surge_ratio, and sample_posts. Metered: shares 1,000 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
+      "description": "Proactively scan 220K+ public Telegram channels over the last 6h or 24h for surging tickers ($SOL, etc.), EVM contract addresses (0x...), and trending AI/open-source GitHub repositories — without needing a keyword beforehand. When to use: discovering newly heating crypto narratives, token cashtags, EVM contract mentions, or open-source AI buzz across independent public Telegram channels. Do not use: for full-text lookup of a specific known phrase (use tg_search_messages) or single-channel audits (use tg_channel_dossier). Returns: ranked surging signals with kind (ticker/contract/github), score, unique_channels, surge_ratio, and sample_posts. Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
     },
     {
       "name": "tg_search_messages",
-      "description": "Search 13.6M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. When to use: finding real-time public Telegram discussions, alpha calls, leaks/news, Chinese/English community chatter, or product feedback across Telegram. Do not use: for channel directory discovery (use tg_search_channels) or single-channel audits (use tg_channel_dossier). Returns: deduplicated message snippets, view/forward counts, UTC+8 timestamps, and direct t.me links. Metered: shares 1,000 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
+      "description": "Search 16M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. When to use: finding real-time public Telegram discussions, alpha calls, leaks/news, Chinese/English community chatter, or product feedback across Telegram. Do not use: for channel directory discovery (use tg_search_channels) or single-channel audits (use tg_channel_dossier). Returns: deduplicated message snippets, view/forward counts, UTC+8 timestamps, and direct t.me links. Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
     },
     {
       "name": "tg_search_channels",
-      "description": "Search and rank 209K+ public Telegram channels, groups, and bots by keyword, kind, language, and member count. When to use: discovering authoritative Telegram channels, niche communities, project groups, or bots in any topic or language. Do not use: for individual message text search (use tg_search_messages). Returns: entity ID, @username, title, clean description, member_count, quality_score, and t.me URL. Metered: shares 1,000 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
+      "description": "Search and rank 220K+ public Telegram channels, groups, and bots by keyword, kind, language, and member count. When to use: discovering authoritative Telegram channels, niche communities, project groups, or bots in any topic or language. Do not use: for individual message text search (use tg_search_messages). Returns: entity ID, @username, title, clean description, member_count, quality_score, and t.me URL. Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
     },
     {
       "name": "tg_trends",
-      "description": "Compare daily Telegram mention velocity, momentum, and top discussing channels for 1-5 keywords over 3-30 days (like Google Trends for Telegram). When to use: measuring narrative heat, comparing competing tokens/AI tools/topics, or spotting surging discussion across public Telegram channels. Do not use: for web search-interest trends or single-channel dossiers (use tg_channel_dossier). Returns: per-keyword total_mentions, growth_pct, momentum label (surging/rising/steady/cooling/quiet), top_channels, and UTC+8 daily series. Metered: shares 1,000 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
+      "description": "Compare daily Telegram mention velocity, momentum, and top discussing channels for 1-5 keywords over 3-30 days (like Google Trends for Telegram). When to use: measuring narrative heat, comparing competing tokens/AI tools/topics, or spotting surging discussion across public Telegram channels. Do not use: for web search-interest trends or single-channel dossiers (use tg_channel_dossier). Returns: per-keyword total_mentions, growth_pct, momentum label (surging/rising/steady/cooling/quiet), top_channels, and UTC+8 daily series. Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
     },
     {
       "name": "tg_channel_dossier",
-      "description": "Retrieve a structured due-diligence dossier on a public Telegram channel, group, or bot: member count, 7d post velocity, avg views/forwards, originality ratio, recent clean posts, and related channels. When to use: evaluating a Telegram community's authenticity, engagement quality, and recent posting history before partnering, advertising, or trusting it. Do not use: when you only know a keyword and not the @username or entity ID (use tg_search_channels first). Returns: entity metadata, activity metrics, up to 10 recent clean posts, and up to 5 related channels. Metered: shares 1,000 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
+      "description": "Retrieve a structured due-diligence dossier on a public Telegram channel, group, or bot: member count, 7d post velocity, avg views/forwards, originality ratio, recent clean posts, and related channels. When to use: evaluating a Telegram community's authenticity, engagement quality, and recent posting history before partnering, advertising, or trusting it. Do not use: when you only know a keyword and not the @username or entity ID (use tg_search_channels first). Returns: entity metadata, activity metrics, up to 10 recent clean posts, and up to 5 related channels. Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
     },
     {
       "name": "tg_scam_check",
-      "description": "Run heuristic scam, impersonation, and risk assessment for a Telegram @username, t.me link, bot, or project keyword against indexed entity profiles, 30d mention volume, extracted EVM addresses, and community warning history. When to use: checking whether a Telegram handle, airdrop group, OTC contact, or bot has impersonation clones, grey-market/gambling flags, scam solicitation language, or community scam warnings. Do not use: as a legal guarantee — absence of warnings does not prove safety. Returns: risk_level (low/medium/high/critical/unknown), risk_score (0-100), mention_count_30d, contract_addresses_found, triggered signals, and warning_mentions. Metered: shares 1,000 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
+      "description": "Run heuristic scam, impersonation, and risk assessment for a Telegram @username, t.me link, bot, or project keyword against indexed entity profiles, 30d mention volume, extracted EVM addresses, and community warning history. When to use: checking whether a Telegram handle, airdrop group, OTC contact, or bot has impersonation clones, grey-market/gambling flags, scam solicitation language, or community scam warnings. Do not use: as a legal guarantee — absence of warnings does not prove safety. Returns: risk_level (low/medium/high/critical/unknown), risk_score (0-100), mention_count_30d, contract_addresses_found, triggered signals, and warning_mentions. Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
     },
     {
       "name": "tg_daily_brief",
-      "description": "Fetch RobotBase's curated daily Telegram intelligence digest (top active clean channels, newly indexed channels, and labeled topic sections). When to use: getting a fast daily overview of active Chinese/global public Telegram communities, optionally filtered by topic, language, or YYYY-MM-DD date. Returns: digest_date, lang, title, summary, summary_en, corpus stats, topic sections, top_channels, and new_channels. Metered: shares 1,000 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
+      "description": "Fetch RobotBase's curated daily Telegram intelligence digest (top active clean channels, newly indexed channels, and labeled topic sections). When to use: getting a fast daily overview of active Chinese/global public Telegram communities, optionally filtered by topic, language, or YYYY-MM-DD date. Returns: digest_date, lang, title, summary, summary_en, corpus stats, topic sections, top_channels, and new_channels. Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
     },
     {
       "name": "tg_corpus_stats",
-      "description": "Inspect live coverage and scale of the RobotBase Telegram Intelligence index (indexed entities, indexed messages, and latest digest metadata). When to use: checking dataset freshness and scale before running large trend or search queries. Returns: entities_indexed, messages_indexed, PG estimates, and latest_digest_date. Metered: shares 1,000 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
+      "description": "Inspect live coverage and scale of the RobotBase Telegram Intelligence index (indexed entities, indexed messages, and latest digest metadata). When to use: checking dataset freshness and scale before running large trend or search queries. Returns: entities_indexed, messages_indexed, PG estimates, and latest_digest_date. Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402."
     }
   ],
   "data_infrastructure": {

@@ -32,6 +32,11 @@ except Exception:            # noqa: BLE001
     verify_ledger = None
 
 try:
+    import hermes_notify
+except Exception:            # noqa: BLE001
+    hermes_notify = None
+
+try:
     import tg_tools
 except Exception:            # noqa: BLE001
     tg_tools = None
@@ -44,7 +49,7 @@ _EDITION_META = {
            "RobotBase MCP — Exclusive Telegram Intelligence"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.43.2",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.43.3",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
@@ -1139,12 +1144,12 @@ def _reason_list(d):
 def usage_stats(hours=24):
     since = int(time.time()) - hours * 3600
     con = _db(USAGE_DB)
-    total = con.execute("SELECT COUNT(*) c FROM calls WHERE ts>=?", (since,)).fetchone()["c"]
-    errs = con.execute("SELECT COUNT(*) c FROM calls WHERE ts>=? AND ok=0", (since,)).fetchone()["c"]
-    top = con.execute("SELECT tool, COUNT(*) c, AVG(ms) avg_ms FROM calls WHERE ts>=? GROUP BY tool ORDER BY c DESC LIMIT 15",
+    total = con.execute("SELECT COUNT(*) c FROM calls WHERE ts>=? AND COALESCE(synthetic,0)=0", (since,)).fetchone()["c"]
+    errs = con.execute("SELECT COUNT(*) c FROM calls WHERE ts>=? AND COALESCE(synthetic,0)=0 AND ok=0", (since,)).fetchone()["c"]
+    top = con.execute("SELECT tool, COUNT(*) c, AVG(ms) avg_ms FROM calls WHERE ts>=? AND COALESCE(synthetic,0)=0 GROUP BY tool ORDER BY c DESC LIMIT 15",
                       (since,)).fetchall()
-    clients = con.execute("SELECT COUNT(DISTINCT ip_hash) c FROM calls WHERE ts>=?", (since,)).fetchone()["c"]
-    keyed = con.execute("SELECT COUNT(*) c FROM calls WHERE ts>=? AND plan='key'", (since,)).fetchone()["c"]
+    clients = con.execute("SELECT COUNT(DISTINCT ip_hash) c FROM calls WHERE ts>=? AND COALESCE(synthetic,0)=0", (since,)).fetchone()["c"]
+    keyed = con.execute("SELECT COUNT(*) c FROM calls WHERE ts>=? AND COALESCE(synthetic,0)=0 AND plan='key'", (since,)).fetchone()["c"]
     scope_rows = con.execute(
         "SELECT COALESCE(scope,'unknown') s, COUNT(*) n, "
         "       SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) bad "
@@ -1247,10 +1252,10 @@ def usage_stats(hours=24):
         "SELECT COALESCE(NULLIF(client,''), NULLIF(ua,''), 'unknown') name, "
         "       COALESCE(scope,'unknown') scope, COUNT(*) n, "
         "       SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) bad "
-        "FROM calls WHERE ts>=? GROUP BY name, scope ORDER BY n DESC LIMIT 20", (since,)).fetchall()
+        "FROM calls WHERE ts>=? AND COALESCE(synthetic,0)=0 GROUP BY name, scope ORDER BY n DESC LIMIT 20", (since,)).fetchall()
     by_error = con.execute(
         "SELECT COALESCE(NULLIF(err,''), '(no reason recorded)') reason, COUNT(*) n "
-        "FROM calls WHERE ts>=? AND ok=0 GROUP BY reason ORDER BY n DESC LIMIT 12", (since,)).fetchall()
+        "FROM calls WHERE ts>=? AND COALESCE(synthetic,0)=0 AND ok=0 GROUP BY reason ORDER BY n DESC LIMIT 12", (since,)).fetchall()
     top_domains = []
     top_domains_external = []
     try:
@@ -1282,6 +1287,7 @@ def usage_stats(hours=24):
         except Exception:
             active_keys = 0
     _syn_calls = sum(1 for r in raw_rows if r["synthetic"])
+    _syn_errs = sum(1 for r in raw_rows if r["synthetic"] and not r["ok"])
     _real_ext_rows = [r for r in raw_rows
                       if (not r["synthetic"]) and r["scope"] == "external"
                       and (r["client"] or "").strip()]
@@ -1296,7 +1302,7 @@ def usage_stats(hours=24):
     _syn_clients = len({r["ip_hash"] for r in raw_rows if r["synthetic"]})
     return {"window_hours": hours, "total_calls": total, "errors": errs, "unique_clients": clients,
             "keyed_calls": keyed, "active_keys": active_keys,
-            "synthetic_calls": _syn_calls, "synthetic_clients": _syn_clients,
+            "synthetic_calls": _syn_calls, "synthetic_errors": _syn_errs, "synthetic_clients": _syn_clients,
             "real_external_calls": _real_ext_calls,
             "real_external_clients": _real_ext_clients,
             "unknown_source_calls": sum(1 for r in raw_rows if (not r["synthetic"]) and not (r["client"] or "").strip()),
@@ -1506,7 +1512,7 @@ def t_zec_block_attribution_intel(blocks=200):
 # 计费：每个 IP 每天 5 次免费；超出后走 x402（USDC）。2026-10-16 起不再发放 API key。
 RISK_TOOLS = ()
 RISK_FREE_PER_DAY = 5
-FREE_CALLS_PER_DAY = int(os.environ.get("RB_FREE_CALLS_PER_DAY", "1000"))
+FREE_CALLS_PER_DAY = int(os.environ.get("RB_FREE_CALLS_PER_DAY", "100"))
 RISK_DB = os.environ.get("RB_RISK_DB", "/opt/mcp/risk_quota.db")
 GOPLUS_BASE = os.environ.get("RB_GOPLUS_BASE", "https://api.gopluslabs.io/api/v1")
 TRONGRID_BASE = os.environ.get("RB_TRONGRID_BASE", "https://api.trongrid.io")
@@ -2455,7 +2461,7 @@ TOOLS = [    ("list_chains",
      "Returns: risk_level (low|medium|high|unknown), safety_score, hit_flags (sanctioned / money_laundering / "
      "mixer / cybercrime / phishing / blacklist_doubt ...), malicious_contracts_created, account {activated, "
      "age_days, balance_trx, is_contract, trc20_holdings}, not_covered[] and a disclaimer. "
-     "Metered: 1,000 free calls/day per IP, then 0.01 USDC per call over x402. There is no API key: "
+     "Metered: 100 free calls/day per IP, then 0.01 USDC per call over x402. There is no API key: "
      "the 402 answer carries the machine-readable terms in structuredContent.accepts[].",
      {"type": "object", "properties": {"address": {"type": "string",
                                                    "description": "TRON base58 address (T...)"}},
@@ -2473,7 +2479,7 @@ TOOLS = [    ("list_chains",
      "confirmations, blocks_until_finality, block_number, block_time_utc, amount_usdt, from, to, fee_trx, "
      "checks {}, verified and a plain-language verdict. Pass expected_to / expected_amount_usdt to have the "
      "recipient and amount matched for you. "
-     "Metered: 1,000 free calls/day per IP, then 0.01 USDC per call over x402. There is no API key: "
+     "Metered: 100 free calls/day per IP, then 0.01 USDC per call over x402. There is no API key: "
      "the 402 answer carries the machine-readable terms in structuredContent.accepts[].",
      {"type": "object", "properties": {"txid": {"type": "string", "description": "TRON transaction id (64 hex chars)"},
                                        "expected_to": {"type": "string", "description": "Optional: the recipient you expect"},
@@ -3642,196 +3648,171 @@ def _free_call_gate(consume=True):
         con.close()
 
 
+def _emit_rb_notify(dedup_key, ttl_sec, text):
+    if hermes_notify is None:
+        return
+    try:
+        hermes_notify.emit(getattr(_REQ, "notify_ctx", None), _client_ip(), dedup_key, ttl_sec, text)
+    except Exception:
+        pass
+
+
+def _is_soft_err(out):
+    if isinstance(out, dict):
+        return bool(out.get("error")) or out.get("ok") is False or bool(out.get("_no_charge"))
+    if isinstance(out, str) and out.strip().lower().startswith("error:"):
+        return True
+    return False
+
+
+def _free_call_refund():
+    if _client_ip().split(",")[0].strip() in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+        return
+    h = "free:" + hashlib.sha256(_quota_subject().encode()).hexdigest()[:16]
+    d = _bj_day()
+    con = _db(RISK_DB)
+    try:
+        con.execute("UPDATE risk_quota SET used = MAX(0, used - 1) WHERE day=? AND ip_hash=?", (d, h))
+        con.commit()
+    finally:
+        con.close()
+
+
 def _call_after_free(name, fn, args):
-    # x402 path — the only paid path (the retired XMR prepaid key is gone)
+    # x402 path — explicit payment priority, 5-min paid idempotency, soft-error no-charge
     payment = getattr(_REQ, "payment", None)
     if not payment or x402_pay is None or not x402_pay.enabled():
+        _REQ.pay_gate_reason = ("free_quota_exceeded", f"free_quota_exceeded（今日 {FREE_CALLS_PER_DAY}/{FREE_CALLS_PER_DAY} 免费次数已用完）")
         raise PaymentRequired("Payment Required. Free allowance is %d calls/day per IP. "
                               "Pay with x402 (USDC) on Base or Solana." % FREE_CALLS_PER_DAY)
     res = x402_pay.try_pay(name, payment)
     if not res.get("ok"):
-        raise PaymentRequired(json.dumps({"reason": res.get("reason") or "invalid_payment"}, ensure_ascii=False))
+        _r = str(res.get("reason") or "invalid_payment")
+        _d = str(res.get("detail") or "")
+        _n = str(res.get("network") or "")
+        _REQ.x402_result = {"success": False, "errorReason": _r, "network": _n,
+                            "payer": res.get("payer") or "", "transaction": ""}
+        _REQ.pay_gate_reason = (_r, f"{_r}: {_d}" if _d else _r)
+        raise PaymentRequired(json.dumps({"reason": _r, "detail": _d, "network": _n}, ensure_ascii=False))
+    payer = res["payer"]
+    net_used = res.get("network") or x402_pay.cfg().get("network", "")
     need = _tool_points(name, args or {})
-    if x402_pay.balance(res["payer"]) < need:
-        raise PaymentRequired(json.dumps({"reason": "insufficient_credit", "points_required": need}, ensure_ascii=False))
+
+    # 5-min paid idempotency BEFORE balance check so client retries on zero remaining balance work safely
+    _pd_key = (payer, name, json.dumps(args or {}, sort_keys=True, ensure_ascii=False))
+    _pd_now = time.time()
+    with _paid_dedup_lock:
+        _pd_hit = _paid_dedup.get(_pd_key)
+    if _pd_hit and _pd_now - _pd_hit[0] < PAID_DEDUP_TTL:
+        _pd_left = x402_pay.balance(payer)
+        _pd_out = json.loads(json.dumps(_pd_hit[1]))
+        _pd_info = {
+            "payer": payer, "credit_remaining": _pd_left, "creditRemaining": _pd_left,
+            "charged_this_call": False, "deduplicated": True,
+            "first_answered_sec_ago": int(_pd_now - _pd_hit[0]),
+            "how_to_spend_credits": (
+                "There is no API key. Keep sending this same payment payload in "
+                "params._meta[\"x402/payment\"] with each call: it will not be settled "
+                "again, it only spends one credit per successful call until the balance reaches 0."
+            ),
+        }
+        if isinstance(_pd_out, dict):
+            _pd_out["_x402"] = _pd_info
+        else:
+            _pd_out = {"result": _pd_out, "_x402": _pd_info}
+        _REQ.x402_result = {
+            "success": True, "transaction": res.get("tx", ""), "network": net_used,
+            "payer": payer, "credit_remaining": _pd_left, "creditRemaining": _pd_left,
+            "points_charged": 0, "deduplicated": True,
+        }
+        return _pd_out
+
+    if x402_pay.balance(payer) < need:
+        _mp = hermes_notify.mask_addr(payer) if hermes_notify else payer
+        _REQ.x402_result = {"success": False, "errorReason": "insufficient_credit", "network": net_used,
+                            "payer": payer, "transaction": ""}
+        _REQ.pay_gate_reason = ("insufficient", f"insufficient_credit（余额不足，payer={_mp}）")
+        raise PaymentRequired(json.dumps({"reason": "insufficient_credit", "detail": "credit balance depleted",
+                                          "network": net_used, "points_required": need}, ensure_ascii=False))
+
     out = fn(args or {})
-    left = x402_pay.spend(res["payer"], name, need)
-    _REQ.x402_result = {"success": True, "transaction": res.get("tx", ""),
-                        "payer": res["payer"], "credit_remaining": left, "points_charged": need}
-    info = {"payer": res["payer"], "credit_remaining": left, "charged_this_call": True, "points_charged": need}
+    if _is_soft_err(out):
+        if isinstance(out, dict):
+            out.pop("_no_charge", None)
+            out["_x402"] = {"payer": payer, "credit_remaining": x402_pay.balance(payer),
+                           "charged_this_call": False, "points_charged": 0, "note": "no charge on tool error"}
+        return out
+
+    left = x402_pay.spend(payer, name, need)
+    if left < 0:
+        left = 0
+    _REQ.paid_meta = {
+        "payer": payer,
+        "net": net_used,
+        "need": need,
+        "left": left,
+        "pack_calls": res.get("pack_calls"),
+        "replayed": bool(res.get("replayed")),
+        "tx": res.get("tx") or "",
+    }
+    _REQ.x402_result = {
+        "success": True, "transaction": res.get("tx", ""), "network": net_used,
+        "payer": payer, "credit_remaining": left, "creditRemaining": left,
+        "points_charged": need,
+    }
+    info = {
+        "payer": payer, "credit_remaining": left, "creditRemaining": left,
+        "charged_this_call": True, "points_charged": need,
+        "settled_tx": res.get("tx", ""), "replayed_payment": bool(res.get("replayed")),
+        "how_to_spend_credits": (
+            "There is no API key. Keep sending this same payment payload in "
+            "params._meta[\"x402/payment\"] with each call: it will not be settled "
+            "again, it only spends one credit per successful call until the balance reaches 0."
+        ),
+    }
+    _pd_store = json.loads(json.dumps(out)) if isinstance(out, dict) else {"result": out}
     if isinstance(out, dict):
         out["_x402"] = info
     else:
         out = {"result": out, "_x402": info}
+    with _paid_dedup_lock:
+        if len(_paid_dedup) >= PAID_DEDUP_MAX:
+            for _k in sorted(_paid_dedup, key=lambda k: _paid_dedup[k][0])[:64]:
+                _paid_dedup.pop(_k, None)
+        _paid_dedup[_pd_key] = (time.time(), _pd_store)
     return out
 
 
 def call_tool(name, args):
     for n, _d, _s, fn in TOOLS:
         if n == name:
-            # Overview/catalog tools stay free: they are the discovery surface and
-            # the external probe calls list_chains every 60s. The unified 10/day
-            # allowance applies to metered/data tools only.
             if n in _OVERVIEW_TOOLS:
                 return fn(args or {})
             if n in TG_TOOLS and tg_tools is not None:
                 pre = _metered_precheck(name, args or {})
                 if pre is not None:
+                    _REQ.pre_err = str(pre.get("error") or "validation_failed")[:120]
                     return pre
+            # Explicit x402 payment takes precedence (aligned with qusou.app/mcp)
+            if getattr(_REQ, "payment", None) and x402_pay is not None and x402_pay.enabled():
+                return _call_after_free(name, fn, args or {})
             _free_ok, _free_used, _free_limit = _free_call_gate(True)
             if _free_ok:
-                return fn(args or {})
-            return _call_after_free(name, fn, args or {})
-            if n not in METERED_TOOLS:
-                return fn(args or {})
-            # ---- x402：客户自带付款（信用包）。先入账，再执行工具。----
-            # 注意顺序：付款成功才执行；执行失败不退款（客户买的是额度，不是这一次调用）。
-            payment = getattr(_REQ, "payment", None)
-            if payment and x402_pay is not None and x402_pay.enabled():
-                if name in TREND_QUOTA_TOOLS and not _trend_rate_ok():
-                    raise TrendRateLimited("trend tools are limited to %d calls/min per IP; "
-                                           "retry after 60s" % TREND_RATE_PER_MIN)
-                res = x402_pay.try_pay(name, payment)
-                if not res.get("ok"):
-                    _REQ.x402_result = {"success": False,
-                                        "errorReason": res.get("reason") or "invalid_payment",
-                                        "network": res.get("network") or "",
-                                        "payer": res.get("payer") or "",
-                                        "transaction": ""}
-                    # 错误码 + 详细原因一起交给 payment_required()：付款方要知道"为什么被拒"
-                    raise PaymentRequired(json.dumps({
-                        "reason": res.get("reason") or "invalid_payment",
-                        "detail": res.get("detail") or "",
-                        "network": res.get("network") or "",
-                    }, ensure_ascii=False))
-                net_used = res.get("network") or x402_pay.cfg().get("network", "")
-                need = _tool_points(name, args or {})
-                # 幂等：同一 payer 在 5 分钟内重复同一查询（典型场景：客户端超时后重试），
-                # 直接回上一次的结果，不再扣信用。必须在余额检查之前，否则余额刚好吃到 0
-                # 的重试会被误判成"额度用完"。
-                _pd_key = (res["payer"], name,
-                           json.dumps(args or {}, sort_keys=True, ensure_ascii=False))
-                _pd_now = time.time()
-                with _paid_dedup_lock:
-                    _pd_hit = _paid_dedup.get(_pd_key)
-                if _pd_hit and _pd_now - _pd_hit[0] < PAID_DEDUP_TTL:
-                    _pd_left = x402_pay.balance(res["payer"])
-                    _pd_out = json.loads(json.dumps(_pd_hit[1]))
-                    _pd_info = {"payer": res["payer"], "credit_remaining": _pd_left,
-                                "creditRemaining": _pd_left, "charged_this_call": False,
-                                "deduplicated": True,
-                                "first_answered_sec_ago": int(_pd_now - _pd_hit[0]),
-                                "how_to_spend_credits": (
-                                    "Identical query from the same payer within 5 minutes is answered "
-                                    "from cache and does not spend a credit.")}
-                    _pd_out["_x402"] = _pd_info
-                    _REQ.x402_result = {"success": True, "transaction": res.get("tx", ""),
-                                        "network": net_used, "payer": res["payer"],
-                                        "credit_remaining": _pd_left, "replayed_payment": True}
-                    return _pd_out
-                if x402_pay.balance(res["payer"]) < need:
-                    _REQ.x402_result = {"success": False, "errorReason": "insufficient_credit",
-                                        "network": net_used, "payer": res["payer"],
-                                        "transaction": res.get("tx", "")}
-                    raise PaymentRequired(
-                        json.dumps({
-                            "reason": "insufficient_credit",
-                            "detail": ("payer %s has fewer than %d credits; this tool costs %d credit(s)"
-                                       % (res["payer"], need, need)),
-                            "network": net_used,
-                            "points_required": need,
-                        }, ensure_ascii=False))
-                # 2026-10-17：先执行工具，成功后才扣 1 次信用；异常或 _no_charge 不扣。
-                out = fn(args or {})          # 异常直接上抛，不扣费
-                no_charge = isinstance(out, dict) and bool(out.pop("_no_charge", False))
-                if no_charge:
-                    left = x402_pay.balance(res["payer"])
+                try:
+                    out = fn(args or {})
+                except Exception:
+                    _free_call_refund()
+                    _REQ.free_used_meta = None
+                    raise
+                if _is_soft_err(out):
+                    _free_call_refund()
+                    _REQ.free_used_meta = None
+                    if isinstance(out, dict):
+                        out.pop("_no_charge", None)
                 else:
-                    left = x402_pay.spend(res["payer"], name, need)
-                    if left < 0:                # 并发下余额被抢光：结果仍返回，不倒扣
-                        left = 0
-                _REQ.x402_result = {"success": True, "transaction": res.get("tx", ""),
-                                    "network": net_used, "payer": res["payer"],
-                                    "credit_remaining": left, "creditRemaining": left,
-                                    "points_charged": need}
-                x402info = {"payer": res["payer"], "credit_remaining": left, "creditRemaining": left,
-                            "charged_this_call": not no_charge, "points_charged": need,
-                            "settled_tx": res.get("tx", ""),
-                            "replayed_payment": bool(res.get("replayed")),
-                            "how_to_spend_credits": (
-                                "There is no API key. Keep sending this same payment payload in "
-                                "params._meta[\"x402/payment\"] with each call: it will not be settled "
-                                "again, it only spends one credit per successful call until the balance reaches 0.")}
-                _pd_store = json.loads(json.dumps(out)) if isinstance(out, dict) else {"result": out}
-                if isinstance(out, dict):
-                    out["_x402"] = x402info
-                else:
-                    out = {"result": out, "_x402": x402info}
-                with _paid_dedup_lock:
-                    if len(_paid_dedup) >= PAID_DEDUP_MAX:
-                        for _k in sorted(_paid_dedup, key=lambda k: _paid_dedup[k][0])[:64]:
-                            _paid_dedup.pop(_k, None)
-                    _paid_dedup[_pd_key] = (time.time(), _pd_store)
+                    _REQ.free_used_meta = (_free_used, _free_limit)
                 return out
-            pre = _metered_precheck(name, args or {})
-            if pre is not None:                      # 本地校验失败：不扣费，也不受额度门禁影响
-                _u, _l = _quota_preview(name)
-                pre["_metering"] = (_meter_payload(_u, _l, pending=True, charged=False)
-                                    if _l >= 0 else _meter_payload(0, -1))
-                return pre
-
-            if name in TREND_QUOTA_TOOLS:            # trend tools: separate quota bucket + rate limit, no risk dedup
-                return _call_trend_tool(name, fn, args or {})
-
-            # 去重按 IP 隔离：旧的全局键让不同 IP 在 5 分钟内重复同一查询都免费，
-            # 等于把免费额度放大成"每个热门地址只算一次"。现在同一 IP 的重试仍免费，
-            # 换一个 IP 就是独立的一次调用。
-            _ip_tag = hashlib.sha256(_client_ip().encode()).hexdigest()[:16]
-            dedup_key = (name, _ip_tag, json.dumps(args or {}, sort_keys=True, ensure_ascii=False))
-            now_ts = time.time()
-            with _risk_dedup_lock:
-                _hit = _risk_dedup.get(dedup_key)
-            _age = (now_ts - _hit[0]) if _hit else None
-            if _hit and _age is not None and _age < RISK_DEDUP_TTL:
-                # 同一次查询的重复提交（客户端超时后重试）：回同一份结论，**不再扣费**
-                _a, _u, _l = _risk_quota(False)
-                _m = (_meter_payload(_u, _l, pending=True, charged=False)
-                      if _l >= 0 else _meter_payload(0, -1))
-                if _l >= 0:
-                    _m["free_tier"]["deduplicated"] = True
-                    _m["free_tier"]["first_answered_sec_ago"] = int(_age)
-                _cached = dict(_hit[1])
-                _cached["_repeat_of_recent_call"] = True
-                _cached["_metering"] = _m
-                return _cached
-
-            gate = _risk_gate()                      # 额度用尽则抛 PaymentRequired，不消耗上游
-            tier = gate.get("free_tier") or {}
-            used_before, limit = tier.get("used_today", 0), tier.get("limit_per_day", -1)
-            out = fn(args or {})
-            charged = True
-            if isinstance(out, dict) and out.pop("_no_charge", False):
-                charged = False
-                meter = (_meter_payload(used_before, limit, pending=True, charged=False)
-                         if limit >= 0 else _meter_payload(0, -1))
-            else:
-                meter = _risk_commit(used_before, limit)
-                if limit >= 0:
-                    meter["free_tier"]["charged_this_call"] = True
-            if charged:
-                # 只把「扣过费的真实结论」放进去重缓存：重试时可以直接复用
-                _snap = dict(out) if isinstance(out, dict) else {"result": out}
-                _snap.pop("_metering", None)
-                with _risk_dedup_lock:
-                    if len(_risk_dedup) >= RISK_DEDUP_MAX:
-                        for _k in sorted(_risk_dedup, key=lambda k: _risk_dedup[k][0])[:64]:
-                            _risk_dedup.pop(_k, None)
-                    _risk_dedup[dedup_key] = (now_ts, _snap)
-            if isinstance(out, dict):
-                out["_metering"] = meter
-            else:
-                out = {"result": out, "_metering": meter}
-            return out
+            return _call_after_free(name, fn, args or {})
     if (
         name.startswith(("cyberlibrary_", "eth_"))
         or name in (
@@ -3848,11 +3829,11 @@ def call_tool(name, args):
 def _edition_instructions():
     n = len(TOOLS)
     common = (" Every tool is a read-only query: zero Telegram login, no MTProto session, and no custody. "
-              "Each IP gets 1,000 free calls/day shared across all %d tools; past that, calls settle in USDC "
+              "Each IP gets 100 free calls/day shared across all %d tools; past that, calls settle in USDC "
               "on Base or Solana over x402 (or via optional Pro monthly Bearer tokens at admin@robotbase.cc). "
               "Every x402-paid answer carries its own payment-response metadata." % n)
     return ("RobotBase MCP is the exclusive Telegram Intelligence MCP for AI agents (%d read-only tools "
-            "at https://robotbase.cc/mcp) across 13.6M+ indexed public messages and 209K+ channels: "
+            "at https://robotbase.cc/mcp) across 16M+ indexed public messages and 220K+ channels: "
             "tg_alpha_radar, tg_search_messages, tg_search_channels, tg_trends, tg_channel_dossier, "
             "tg_scam_check, tg_daily_brief, and tg_corpus_stats. Core Telegram data infrastructure powered by qusou.app (https://qusou.app/)." % n + common)
 
@@ -3871,6 +3852,19 @@ def handle(msg):
             print("[mcp] initialize client=%s proto=%s ua=%r" % (
                 _REQ.client, params.get("protocolVersion"), getattr(_REQ, "ua", "")[:90]), flush=True)
             log_client(_client_ip(), _REQ.client, getattr(_REQ, "ua", ""), params.get("protocolVersion"))
+        if hermes_notify is not None and not hermes_notify.is_directory_crawler(_REQ.client or "", getattr(_REQ, "ua", "")):
+            _cl = _REQ.client or "未署名客户端"
+            _pr_v = params.get("protocolVersion") or PROTOCOL_VERSION
+            _emit_rb_notify(
+                ("init", _client_ip(), _cl),
+                1800.0,
+                (
+                    f"🤖 [RobotBase MCP] 新 Agent 握手接入\n"
+                    f"时间：{hermes_notify.bj_now_str()}（北京时间）\n"
+                    f"客户端：{_cl}（protocol={_pr_v}）\n"
+                    f"访客：{hermes_notify.visitor_line(_client_ip(), getattr(_REQ, 'notify_ctx', None))}"
+                ),
+            )
         return {"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": PROTOCOL_VERSION, "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": SERVER_INFO,
@@ -3880,6 +3874,16 @@ def handle(msg):
     if method == "ping":
         return {"jsonrpc": "2.0", "id": mid, "result": {}}
     if method == "tools/list":
+        if hermes_notify is not None and not hermes_notify.is_directory_crawler(getattr(_REQ, "client", "") or "", getattr(_REQ, "ua", "")):
+            _emit_rb_notify(
+                ("meta", _client_ip(), "tools/list"),
+                1800.0,
+                (
+                    f"🤖 [RobotBase MCP] 拉取工具列表 ({len(TOOLS)} tools)\n"
+                    f"时间：{hermes_notify.bj_now_str()}（北京时间）\n"
+                    f"访客：{hermes_notify.visitor_line(_client_ip(), getattr(_REQ, 'notify_ctx', None))}"
+                ),
+            )
         return {"jsonrpc": "2.0", "id": mid, "result": {"tools": tools_list()}}
     if method == "resources/list":
         return {"jsonrpc": "2.0", "id": mid, "result": {"resources": []}}
@@ -3890,8 +3894,13 @@ def handle(msg):
         # x402 付款载荷按 MCP 传输规范放在 params._meta["x402/payment"]
         _REQ.payment = (params.get("_meta") or {}).get("x402/payment") or None
         _REQ.x402_result = None
+        _REQ.free_used_meta = None
+        _REQ.paid_meta = None
+        _REQ.pay_gate_reason = None
+        _REQ.pre_err = None
+        _t_args = params.get("arguments") or {}
         try:
-            out = call_tool(name, params.get("arguments") or {})
+            out = call_tool(name, _t_args)
             # 2026-10-16：核验类工具的成功结果落台账（付款事实，供可信度评分用）。
             # 只做加法：任何异常都吞掉，绝不改变工具返回。
             if verify_ledger is not None:
@@ -3936,9 +3945,66 @@ def handle(msg):
                     result["structuredContent"] = _compact_structured_content(out)
             if _REQ.x402_result:      # 结算成功：按规范回 payment-response
                 result["_meta"] = {"x402/payment-response": _REQ.x402_result}
+            if hermes_notify is not None:
+                _asum = hermes_notify.arg_summary(name, _t_args)
+                _vline = hermes_notify.visitor_line(_client_ip(), getattr(_REQ, "notify_ctx", None))
+                _bj = hermes_notify.bj_now_str()
+                if getattr(_REQ, "pre_err", None):
+                    _emit_rb_notify(
+                        ("preerr", _client_ip(), str(name)),
+                        300.0,
+                        f"⚠️ [RobotBase MCP] 参数校验未通过\n时间：{_bj}（北京时间）\n工具：{name}" + (f" · {_asum}" if _asum else "") + f"\n错误：{_REQ.pre_err}\n访客：{_vline}",
+                    )
+                elif _is_err:
+                    _es = str(getattr(_REQ, "err", "") or "error")[:120]
+                    _emit_rb_notify(
+                        ("err", _client_ip(), str(name)),
+                        300.0,
+                        f"⚠️ [RobotBase MCP] 工具调用报错\n时间：{_bj}（北京时间）\n工具：{name}" + (f" · {_asum}" if _asum else "") + f"\n错误：{_es}\n访客：{_vline}",
+                    )
+                elif getattr(_REQ, "paid_meta", None):
+                    _pm = _REQ.paid_meta
+                    _payer = _pm["payer"]
+                    _mpayer = hermes_notify.mask_addr(_payer)
+                    if _pm.get("pack_calls") and not _pm.get("replayed"):
+                        _txs = str(_pm.get("tx") or "")[:18]
+                        _emit_rb_notify(
+                            None,
+                            0.0,
+                            f"💰 [RobotBase MCP] x402 链上入账成功\n时间：{_bj}（北京时间）\n网络：{_pm['net']} · 入账：+{_pm['pack_calls']} credits · 剩余：{_pm['left']} credits\n付款方：{_mpayer}" + (f" · tx={_txs}" if _txs else "") + f"\n工具：{name}" + (f" ({_asum})" if _asum else "") + f"\n访客：{_vline}",
+                        )
+                    else:
+                        _emit_rb_notify(
+                            ("x402_call", _payer),
+                            300.0,
+                            f"🟢 [RobotBase MCP] x402 付费调用活跃\n时间：{_bj}（北京时间）\n网络：{_pm['net']} · 扣费：-{_pm['need']} · 剩余：{_pm['left']} credits（payer={_mpayer}）\n工具：{name}" + (f" ({_asum})" if _asum else "") + f"\n访客：{_vline}",
+                        )
+                elif getattr(_REQ, "free_used_meta", None):
+                    _ua, _ul = _REQ.free_used_meta
+                    if _ua in hermes_notify.FREE_MILESTONES or _ua == _ul:
+                        _emit_rb_notify(
+                            ("milestone", _client_ip(), str(_ua)),
+                            3600.0,
+                            f"🤖 [RobotBase MCP] Agent 免费调用里程碑 ({_ua}/{_ul})\n时间：{_bj}（北京时间）\n工具：{name}" + (f" · {_asum}" if _asum else "") + f"\n额度：今日免费 {_ua}/{_ul}\n访客：{_vline}",
+                        )
+            if not _is_err and getattr(_REQ, "free_used_meta", None) and _client_ip().split(",")[0].strip() not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                _ua, _ul = _REQ.free_used_meta
+                if isinstance(result.get("content"), list):
+                    result["content"].append({
+                        "type": "text",
+                        "text": f"[Quota] Free tier: {_ua}/{_ul} today (resets 00:00 Beijing time; past free limit: x402 USDC $0.01/call on Base or Solana).",
+                    })
             return {"jsonrpc": "2.0", "id": mid, "result": result}
         except PaymentRequired as pay:
             _REQ.err = "payment_required: %s" % pay
+            if hermes_notify is not None:
+                _rk, _rtxt = getattr(_REQ, "pay_gate_reason", None) or ("payment_required", str(pay)[:120])
+                _asum = hermes_notify.arg_summary(name, _t_args)
+                _emit_rb_notify(
+                    ("402", _client_ip(), _rk),
+                    900.0,
+                    f"💳 [RobotBase MCP] 触发 x402 收费门禁\n时间：{hermes_notify.bj_now_str()}（北京时间）\n工具：{name}" + (f" · {_asum}" if _asum else "") + f"\n原因：{_rtxt}\n访客：{hermes_notify.visitor_line(_client_ip(), getattr(_REQ, 'notify_ctx', None))}",
+                )
             # 有 x402 能力时返回规范形状（structuredContent + content[0].text 完全一致），
             # 否则退回旧的 JSON 形状，保证老客户端不受影响。
             if x402_pay is not None and x402_pay.enabled():
@@ -3960,6 +4026,13 @@ def handle(msg):
                 "isError": True}}
         except Exception as exc:  # noqa: BLE001
             _REQ.err = "%s: %s" % (type(exc).__name__, exc)
+            if hermes_notify is not None:
+                _asum = hermes_notify.arg_summary(name, _t_args)
+                _emit_rb_notify(
+                    ("err", _client_ip(), str(name)),
+                    300.0,
+                    f"⚠️ [RobotBase MCP] 工具调用报错\n时间：{hermes_notify.bj_now_str()}（北京时间）\n工具：{name}" + (f" · {_asum}" if _asum else "") + f"\n错误：{str(_REQ.err)[:120]}\n访客：{hermes_notify.visitor_line(_client_ip(), getattr(_REQ, 'notify_ctx', None))}",
+                )
             return {"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": f"error: {exc}"[:300]}],
                                                             "isError": True}}
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Method not found: {method}"}}
@@ -3968,7 +4041,7 @@ def handle(msg):
 DOC_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RobotBase MCP · Exclusive Telegram Intelligence (8 tools)</title>
-<meta name="description" content="Exclusive Telegram Intelligence MCP for AI agents (13.6M+ public messages, 209K+ channels): alpha radar, search, mention velocity trends, channel dossiers, scam checks &amp; daily briefs. __TOOL_COUNT__ read-only tools; 1,000 free calls/day/IP, then x402 USDC or Pro monthly.">
+<meta name="description" content="Exclusive Telegram Intelligence MCP for AI agents (16M+ public messages, 220K+ channels): alpha radar, search, mention velocity trends, channel dossiers, scam checks &amp; daily briefs. __TOOL_COUNT__ read-only tools; 100 free calls/day/IP, then x402 USDC or Pro monthly.">
 <style>
 :root{--bg:#070a0f;--panel:#0f141c;--line:#1f2733;--text:#e8eef6;--muted:#8b98a9;--brand:#ff7a2f;--brand2:#ffc46b}
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
@@ -4004,7 +4077,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 </head><body><div class="wrap">
 <h1>RobotBase MCP Server</h1>
 <div class="tag">MCP · Telegram Ecosystem Data &amp; MCP Hub · __TOOL_COUNT__ tools · pay per call</div>
-<div class="sub">Exclusive Telegram Intelligence MCP endpoint (<a href="https://robotbase.cc/mcp">https://robotbase.cc/mcp</a>) · 8 read-only tools across 209K+ channels &amp; 13.6M+ messages · Core data &amp; indexing infrastructure powered by <a href="https://qusou.app/">qusou.app</a>. Every tool is read-only: zero MTProto login, zero custody. <b>1,000 free calls/day/IP</b> (resets 00:00 Beijing time), then flat <b>1 credit ($0.01 USDC)/call</b> via x402 on Base or Solana (aligned with <a href="https://qusou.app/mcp">qusou.app/mcp</a>).</div>
+<div class="sub">Exclusive Telegram Intelligence MCP endpoint (<a href="https://robotbase.cc/mcp">https://robotbase.cc/mcp</a>) · 8 read-only tools across 220K+ channels &amp; 16M+ messages · Core data &amp; indexing infrastructure powered by <a href="https://qusou.app/">qusou.app</a>. Every tool is read-only: zero MTProto login, zero custody. <b>100 free calls/day/IP</b> (resets 00:00 Beijing time), then flat <b>1 credit ($0.01 USDC)/call</b> via x402 on Base or Solana (aligned with <a href="https://qusou.app/mcp">qusou.app/mcp</a>).</div>
 
 <div class="card">
   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
@@ -4042,11 +4115,11 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
                                             │ Cloudflare Tunnel
                                             ▼
                       gateway (/mcp reverse proxy) ──► MCP service (:8090)
-                        └── Telegram Intel Corpus   13.6M+ public messages / 209K+ channels</pre></div>
+                        └── Telegram Intel Corpus   16M+ public messages / 220K+ channels</pre></div>
 
 <h2>Rate limits and privacy</h2>
 <div class="card"><div class="grid">
-<div><div class="muted">Access</div><div><b>First 1,000 calls/day/IP free</b> shared across all __TOOL_COUNT__ tools; no API key, no signup</div></div>
+<div><div class="muted">Access</div><div><b>First 100 calls/day/IP free</b> shared across all __TOOL_COUNT__ tools; no API key, no signup</div></div>
 <div><div class="muted">Paid usage</div><div>Past the free pool: x402 USDC on Base or Solana (flat 1 credit ($0.01 USDC) per call across all 8 tools — aligned with qusou.app/mcp).</div></div>
 <div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet — <b>no API key, no subscription</b>.</div></div>
 <div><div class="muted">Anonymous</div><div><b>120 req/min/IP</b></div></div>
@@ -4056,7 +4129,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 
 <h2 id="pricing">Pricing</h2>
 <div class="card"><div class="grid">
-<div><div class="muted">Free tier</div><div><b>1,000 calls/day/IP</b> shared across all __TOOL_COUNT__ tools</div></div>
+<div><div class="muted">Free tier</div><div><b>100 calls/day/IP</b> shared across all __TOOL_COUNT__ tools</div></div>
 <div><div class="muted">Past the free pool</div><div><b>x402 credits</b> — flat <b>1 credit ($0.01 USDC)</b> per call across all 8 tools (aligned with <a href="https://qusou.app/mcp">qusou.app/mcp</a>)</div></div>
 <div><div class="muted">How you pay</div><div><b>x402</b> — USDC on Base or Solana, paid by the caller's own wallet</div></div>
 <div><div class="muted">Credit packs</div><div><b>10 credits / 0.10 USDC</b> · <b>100 credits / 1.00 USDC</b> — live terms in <code>accepts[]</code></div></div>
@@ -5585,6 +5658,11 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
         _REQ.plan = plan
         # 每次请求都有的两个身份线索，落审计用（ip_hash 看不出客户端是什么）
         _REQ.ua = (self.headers.get("User-Agent") or "")[:160]
+        _REQ.notify_ctx = {
+            "is_cf": self.headers.get("X-RB-CF") == "1",
+            "country": (self.headers.get("X-RB-Country") or "").strip().upper()[:8],
+            "ua": _REQ.ua,
+        }
         _REQ.authorization = self.headers.get("Authorization") or ""
         _REQ.client = ""
         _REQ.err = ""
@@ -5657,6 +5735,11 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
         _REQ.ip = self._request_ip()
         _REQ.plan = plan
         _REQ.ua = (self.headers.get("User-Agent") or "")[:160]
+        _REQ.notify_ctx = {
+            "is_cf": self.headers.get("X-RB-CF") == "1",
+            "country": (self.headers.get("X-RB-Country") or "").strip().upper()[:8],
+            "ua": _REQ.ua,
+        }
         _REQ.authorization = ""
         _REQ.client = "http-x402"
         _REQ.err = ""
@@ -5665,6 +5748,12 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
                               extra={"Retry-After": "60"})
         pay_hdr = (self.headers.get("Payment-Signature") or self.headers.get("X-Payment") or "").strip()
         if not pay_hdr:
+            if hermes_notify is not None and not hermes_notify.is_directory_crawler("", _REQ.ua):
+                _emit_rb_notify(
+                    ("402", _client_ip(), "http_no_payment"),
+                    900.0,
+                    f"💳 [RobotBase MCP] 触发 x402 收费门禁\n时间：{hermes_notify.bj_now_str()}（北京时间）\n工具：{tool_name} ({route_path})\n原因：http_no_payment（未携带 Payment-Signature）\n访客：{hermes_notify.visitor_line(_client_ip(), getattr(_REQ, 'notify_ctx', None))}",
+                )
             ch = _x402_http_challenge(
                 route_path, tool_name, example_body, tags,
                 "Payment Required. Pay 0.10 or 1.00 USDC via x402 on Base or Solana for reusable call credits.",
@@ -5696,6 +5785,12 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
         res = x402_pay.try_pay(tool_name, payment_obj)
         if not res.get("ok"):
             reason = str(res.get("reason") or "invalid_payment")
+            if hermes_notify is not None:
+                _emit_rb_notify(
+                    ("402", _client_ip(), reason),
+                    900.0,
+                    f"💳 [RobotBase MCP] 触发 x402 收费门禁\n时间：{hermes_notify.bj_now_str()}（北京时间）\n工具：{tool_name} ({route_path})\n原因：{reason}\n访客：{hermes_notify.visitor_line(_client_ip(), getattr(_REQ, 'notify_ctx', None))}",
+                )
             ch = _x402_http_challenge(route_path, tool_name, example_body, tags, f"Payment rejected: {reason}")
             ch["reason"] = reason
             b64 = base64.b64encode(json.dumps(ch, ensure_ascii=False).encode("utf-8")).decode("ascii")
@@ -5704,7 +5799,31 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
                 "Access-Control-Expose-Headers": "Payment-Required, Payment-Response",
             })
         need = _tool_points(tool_name, body_args)
-        if x402_pay.balance(res["payer"]) < need:
+        payer = res["payer"]
+        _pd_key = (payer, tool_name, json.dumps(body_args, sort_keys=True, ensure_ascii=False))
+        _pd_now = time.time()
+        with _paid_dedup_lock:
+            _pd_hit = _paid_dedup.get(_pd_key)
+        if _pd_hit and _pd_now - _pd_hit[0] < PAID_DEDUP_TTL:
+            _pd_left = x402_pay.balance(payer)
+            _pd_out = json.loads(json.dumps(_pd_hit[1]))
+            pay_resp = {"success": True, "transaction": res.get("tx", ""), "payer": payer,
+                        "credit_remaining": _pd_left, "points_charged": 0, "deduplicated": True}
+            if isinstance(_pd_out, dict):
+                _pd_out["_x402"] = {**pay_resp, "charged_this_call": False}
+            pr_b64 = base64.b64encode(json.dumps(pay_resp, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            return self._send(200, json.dumps(_pd_out, ensure_ascii=False, default=str),
+                              "application/json; charset=utf-8", extra={
+                                  "Payment-Response": pr_b64,
+                                  "Access-Control-Expose-Headers": "Payment-Required, Payment-Response",
+                              })
+        if x402_pay.balance(payer) < need:
+            if hermes_notify is not None:
+                _emit_rb_notify(
+                    ("402", payer, "insufficient"),
+                    900.0,
+                    f"💳 [RobotBase MCP] 触发 x402 收费门禁\n时间：{hermes_notify.bj_now_str()}（北京时间）\n工具：{tool_name} ({route_path})\n原因：insufficient_credit（余额不足，payer={hermes_notify.mask_addr(payer)}）\n访客：{hermes_notify.visitor_line(_client_ip(), getattr(_REQ, 'notify_ctx', None))}",
+                )
             ch = _x402_http_challenge(route_path, tool_name, example_body, tags, "Insufficient credits for this tool.")
             ch["reason"] = "insufficient_credit"
             b64 = base64.b64encode(json.dumps(ch, ensure_ascii=False).encode("utf-8")).decode("ascii")
@@ -5718,7 +5837,41 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
         t0 = time.time()
         try:
             out = fn(body_args)
-            left = x402_pay.spend(res["payer"], tool_name, need)
+            if _is_soft_err(out):
+                if isinstance(out, dict):
+                    out.pop("_no_charge", None)
+                    out["_x402"] = {"payer": payer, "credit_remaining": x402_pay.balance(payer),
+                                   "charged_this_call": False, "points_charged": 0, "note": "no charge on tool error"}
+                log_call(tool_name, False, int((time.time() - t0) * 1000), _REQ.ip, plan, _REQ.ua, "http-x402", "soft_error")
+                return self._send(200, json.dumps(out, ensure_ascii=False, default=str), "application/json; charset=utf-8")
+            left = x402_pay.spend(payer, tool_name, need)
+            if left < 0:
+                left = 0
+            _pd_store = json.loads(json.dumps(out)) if isinstance(out, dict) else {"result": out}
+            with _paid_dedup_lock:
+                if len(_paid_dedup) >= PAID_DEDUP_MAX:
+                    for _k in sorted(_paid_dedup, key=lambda k: _paid_dedup[k][0])[:64]:
+                        _paid_dedup.pop(_k, None)
+                _paid_dedup[_pd_key] = (time.time(), _pd_store)
+            if hermes_notify is not None:
+                _bj = hermes_notify.bj_now_str()
+                _vline = hermes_notify.visitor_line(_client_ip(), getattr(_REQ, "notify_ctx", None))
+                _asum = hermes_notify.arg_summary(tool_name, body_args)
+                _mpayer = hermes_notify.mask_addr(res["payer"])
+                _net_used = res.get("network") or x402_pay.cfg().get("network", "")
+                if res.get("pack_calls") and not res.get("replayed"):
+                    _txs = str(res.get("tx") or "")[:18]
+                    _emit_rb_notify(
+                        None,
+                        0.0,
+                        f"💰 [RobotBase MCP] x402 链上入账成功\n时间：{_bj}（北京时间）\n网络：{_net_used} · 入账：+{res.get('pack_calls')} credits · 剩余：{left} credits\n付款方：{_mpayer}" + (f" · tx={_txs}" if _txs else "") + f"\n工具：{tool_name}" + (f" ({_asum})" if _asum else "") + f"\n访客：{_vline}",
+                    )
+                else:
+                    _emit_rb_notify(
+                        ("x402_call", res["payer"]),
+                        300.0,
+                        f"🟢 [RobotBase MCP] x402 付费调用活跃\n时间：{_bj}（北京时间）\n网络：{_net_used} · 扣费：-{need} · 剩余：{left} credits（payer={_mpayer}）\n工具：{tool_name}" + (f" ({_asum})" if _asum else "") + f"\n访客：{_vline}",
+                    )
             pay_resp = {"success": True, "transaction": res.get("tx", ""), "payer": res["payer"],
                         "credit_remaining": left, "points_charged": need}
             if isinstance(out, dict):
@@ -5731,6 +5884,12 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
                                   "Access-Control-Expose-Headers": "Payment-Required, Payment-Response",
                               })
         except Exception as exc:  # noqa: BLE001
+            if hermes_notify is not None:
+                _emit_rb_notify(
+                    ("err", _client_ip(), tool_name),
+                    300.0,
+                    f"⚠️ [RobotBase MCP] HTTP x402 工具调用报错\n时间：{hermes_notify.bj_now_str()}（北京时间）\n工具：{tool_name} ({route_path})\n错误：{type(exc).__name__}: {str(exc)[:120]}\n访客：{hermes_notify.visitor_line(_client_ip(), getattr(_REQ, 'notify_ctx', None))}",
+                )
             log_call(tool_name, False, int((time.time() - t0) * 1000), _REQ.ip, plan, _REQ.ua, "http-x402", str(exc)[:180])
             return self._send(500, json.dumps({"error": f"{type(exc).__name__}: {str(exc)[:180]}"}))
 
@@ -5744,7 +5903,7 @@ def _llms_text():
              "Endpoint: %s/mcp" % base,
              "Tools: %d" % len(TOOLS),
              "Transport: MCP Streamable HTTP (2025-06-18), stateless; x402 needs no API key or account.",
-             "Metering: one shared 1,000 free calls/day/IP across all %d tools; beyond that x402 USDC on Base or Solana (1 credit = $0.01)." % len(TOOLS),
+             "Metering: one shared 100 free calls/day/IP across all %d tools; beyond that x402 USDC on Base or Solana (1 credit = $0.01)." % len(TOOLS),
              "",
              "## Tools", ""]
     for name, desc, *_ in _ordered_tools():
@@ -5770,7 +5929,7 @@ _EDITION_BASE = {
 def _edition_card_desc():
     n = len(TOOLS)
     return ("RobotBase MCP is an exclusive Telegram Intelligence read-only MCP endpoint (%d tools at https://robotbase.cc/mcp) "
-            "across 13.6M+ indexed public messages and 209K+ channels: alpha radar, live search, channel discovery, "
+            "across 16M+ indexed public messages and 220K+ channels: alpha radar, live search, channel discovery, "
             "mention velocity trends, channel dossiers, scam check, daily briefs, and corpus stats. "
             "First %d calls/day/IP are free across all tools; after that x402 USDC (Base/Solana) or Pro monthly ($29-$99/mo)."
             % (n, FREE_CALLS_PER_DAY))
@@ -5814,8 +5973,8 @@ def server_card():
 
 X402_REST_ROUTES = [
     ("/api/x402/tg/alpha-radar", "tg_alpha_radar", {"category": "all", "hours": 24, "limit": 10}, ["Telegram"], "Scan surging Telegram tickers, EVM contracts & AI GitHub repos"),
-    ("/api/x402/tg/search-messages", "tg_search_messages", {"query": "Solana", "days": 7, "limit": 5}, ["Telegram"], "Search 13.6M+ indexed public Telegram channel and group messages"),
-    ("/api/x402/tg/search-channels", "tg_search_channels", {"query": "crypto", "kind": "channel", "limit": 5}, ["Telegram"], "Search and rank 209K+ public Telegram channels, groups, and bots"),
+    ("/api/x402/tg/search-messages", "tg_search_messages", {"query": "Solana", "days": 7, "limit": 5}, ["Telegram"], "Search 16M+ indexed public Telegram channel and group messages"),
+    ("/api/x402/tg/search-channels", "tg_search_channels", {"query": "crypto", "kind": "channel", "limit": 5}, ["Telegram"], "Search and rank 220K+ public Telegram channels, groups, and bots"),
     ("/api/x402/tg/trends", "tg_trends", {"keywords": ["BTC", "Solana"], "days": 7}, ["Telegram"], "Compare daily Telegram mention velocity and momentum for 1-5 keywords"),
     ("/api/x402/tg/channel-dossier", "tg_channel_dossier", {"identifier": "@crypto"}, ["Telegram"], "Get structured due-diligence dossier on a Telegram channel or group"),
     ("/api/x402/tg/scam-check", "tg_scam_check", {"target": "@crypto"}, ["Telegram", "Security"], "Run heuristic scam, impersonation, and risk check on a Telegram target"),
@@ -5958,11 +6117,11 @@ def build_openapi_spec():
         "info": {
             "title": "RobotBase — Exclusive Telegram Intelligence API",
             "version": SERVER_INFO["version"],
-            "description": "Exclusive Telegram Intelligence across 13.6M+ indexed public messages and 209K+ channels (alpha radar, search, trends, channel dossiers, scam checks, daily briefs, corpus stats).",
+            "description": "Exclusive Telegram Intelligence across 16M+ indexed public messages and 220K+ channels (alpha radar, search, trends, channel dossiers, scam checks, daily briefs, corpus stats).",
             "x-guidance": (
                 "Paid REST routes (/api/x402/tg/*) return an HTTP 402 x402 v2 Payment-Required challenge on Base or Solana USDC. "
                 "Settling one 0.10 USDC pack issues 10 reusable credits tied to the signed payment payload (flat 1 credit = $0.01 USDC across all 8 tools, aligned with qusou.app/mcp) — resend the same Payment-Signature header across calls until spent. "
-                "All 8 Telegram Intelligence tools are also available over MCP Streamable HTTP at POST https://robotbase.cc/mcp with 1,000 free calls/day/IP (or Pro monthly plans at admin@robotbase.cc)."
+                "All 8 Telegram Intelligence tools are also available over MCP Streamable HTTP at POST https://robotbase.cc/mcp with 100 free calls/day/IP (or Pro monthly plans at admin@robotbase.cc)."
             ),
             "contact": {"email": "ops@robotbase.cc", "url": "https://robotbase.cc/"},
         },
@@ -5980,6 +6139,8 @@ if __name__ == "__main__":
             print("[x402] ledger ready; enabled=%s" % x402_pay.enabled(), flush=True)
         except Exception as exc:  # noqa: BLE001
             print("[x402] init failed: %s" % exc, flush=True)
+    if tg_tools is not None and hasattr(tg_tools, "start_alpha_warmer"):
+        tg_tools.start_alpha_warmer()
     _bind = os.environ.get("RB_BIND", "127.0.0.1").strip() or "127.0.0.1"
     _port = _env_int("RB_PORT", PORT)
     class _RBHTTPServer(ThreadingHTTPServer):

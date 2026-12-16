@@ -1,13 +1,13 @@
 # Installing RobotBase MCP (Exclusive Telegram Intelligence — 8 Tools)
 
 RobotBase provides one remote Streamable HTTP endpoint exposing **exclusive Telegram Intelligence**
-across **13.6M+ indexed public messages & 209K+ channels**. Zero Telegram credentials, no API key needed to start.
+across **16M+ indexed public messages & 220K+ channels**. Zero Telegram credentials, no API key needed to start.
 
 ## Endpoint
 
 - **URL:** `https://robotbase.cc/mcp` (8 tools)
 - **Transport:** Streamable HTTP (MCP protocol `2025-06-18`)
-- **Auth:** None for the 1,000/day free tier; x402 USDC credits or optional Pro monthly Bearer token (`admin@robotbase.cc`)
+- **Auth:** None for the 100/day free tier; x402 USDC credits or optional Pro monthly Bearer token (`admin@robotbase.cc`)
 - **Try live:** <https://robotbase.cc/try> · **Guide:** <https://robotbase.cc/channels/>
 
 ## Install (one command / paste)
@@ -35,7 +35,7 @@ claude mcp add --transport http robotbase https://robotbase.cc/mcp
 
 ## Free tier, x402 & Pro
 
-- **1,000 free calls/day/IP** shared across all 8 tools.
+- **100 free calls/day/IP** shared across all 8 tools.
 - Past the free pool: **3 credits ($0.03 USDC)** for `tg_alpha_radar`; **2 credits ($0.02 USDC)** for `tg_trends`, `tg_channel_dossier`, `tg_scam_check`; **1 credit ($0.01 USDC)** for search/channels/brief/stats over x402 (USDC on Base or Solana).
 - For monthly quota or custom Telegram alerts (**Pro `$29/mo`** / **Custom Monitor `$99/mo`**), email `admin@robotbase.cc`.
 

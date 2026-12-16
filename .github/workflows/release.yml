@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to release (e.g. v0.43.2)"
+        description: "Existing tag to release (e.g. v0.43.3)"
         required: true
 
 permissions:
@@ -43,9 +43,9 @@ jobs:
 
           **Single endpoint:** `https://robotbase.cc/mcp`
 
-          - **8 Exclusive Telegram Intelligence Tools**: `tg_alpha_radar`, `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across **13.6M+ indexed public messages & 209K+ channels/groups**.
-          - **Focused in v0.43.2**: Retired all external on-chain RPC and Web3 market tools so every query runs fast and reliably against the Telegram Intelligence corpus.
-          - **Billing**: 1,000 free calls/day/IP shared across all 8 tools; past that pay per call via x402 USDC (Base or Solana) or choose Pro / Custom Monitor ($29–$99/mo via `admin@robotbase.cc`).
+          - **8 Exclusive Telegram Intelligence Tools**: `tg_alpha_radar`, `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across **16M+ indexed public messages & 220K+ channels/groups**.
+          - **Focused in v0.43.3**: Retired all external on-chain RPC and Web3 market tools so every query runs fast and reliably against the Telegram Intelligence corpus.
+          - **Billing**: 100 free calls/day/IP shared across all 8 tools; past that pay per call via x402 USDC (Base or Solana) or choose Pro / Custom Monitor ($29–$99/mo via `admin@robotbase.cc`).
 
           Read-only · Zero Telegram login required · No custody.
           Try live: https://robotbase.cc/try · Guide: https://robotbase.cc/channels/

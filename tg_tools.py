@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Telegram Intelligence tool pack for RobotBase MCP (Pure Telegram Intelligence).
 
-Backed by the internal Telegram intelligence API (160K+ indexed public Telegram
-channels/groups/bots and 9.6M+ indexed messages). Standard library only.
+Core Telegram data & indexing infrastructure powered by qusou.app (220K+ indexed public Telegram
+channels/groups/bots and 16M+ indexed messages). Standard library only.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -213,16 +216,52 @@ def _t_scam_check(a: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+_ALPHA_CACHE: dict[tuple[str, int], tuple[float, dict[str, Any]]] = {}
+_ALPHA_LOCK = threading.Lock()
+_ALPHA_TTL = 600.0
+
+
 def _t_alpha_radar(a: dict[str, Any]) -> dict[str, Any]:
-    return _tg_get(
+    cat = str(a.get("category") or "all").strip().lower()
+    hrs = int(a.get("hours") or 24)
+    lim = max(1, min(20, int(a.get("limit") or 10)))
+    key = (cat, hrs)
+    now = time.time()
+    with _ALPHA_LOCK:
+        hit = _ALPHA_CACHE.get(key)
+    if hit and (now - hit[0]) < _ALPHA_TTL:
+        out = copy.deepcopy(hit[1])
+        sigs = list(out.get("signals") or [])[:lim]
+        out["signals"] = sigs
+        out["count"] = len(sigs)
+        out["cached"] = True
+        return out
+    out = _tg_get(
         "/alpha-radar",
-        {
-            "category": str(a.get("category") or "all").strip().lower(),
-            "hours": int(a.get("hours") or 24),
-            "limit": int(a.get("limit") or 10),
-        },
+        {"category": cat, "hours": hrs, "limit": 20},
         timeout=25.0,
     )
+    if isinstance(out, dict) and not out.get("error") and isinstance(out.get("signals"), list):
+        with _ALPHA_LOCK:
+            _ALPHA_CACHE[key] = (now, copy.deepcopy(out))
+        sigs = list(out["signals"])[:lim]
+        out["signals"] = sigs
+        out["count"] = len(sigs)
+    return out
+
+
+def start_alpha_warmer() -> None:
+    def _loop() -> None:
+        time.sleep(4.0)
+        while True:
+            for cat, hrs in (("all", 24), ("ai", 24)):
+                try:
+                    _t_alpha_radar({"category": cat, "hours": hrs, "limit": 20})
+                except Exception:
+                    pass
+            time.sleep(480.0)
+
+    threading.Thread(target=_loop, daemon=True, name="tg-alpha-warmer").start()
 
 
 def _t_daily_brief(a: dict[str, Any]) -> dict[str, Any]:
@@ -244,11 +283,11 @@ def _t_corpus_stats(_a: dict[str, Any]) -> dict[str, Any]:
 TG_TOOL_SPECS = [
     (
         "tg_alpha_radar",
-        "Proactively scan 160K+ public Telegram channels over the last 6h or 24h for surging tickers ($SOL, etc.), EVM contract addresses (0x...), and trending AI/open-source GitHub repositories — without needing a keyword beforehand. "
+        "Proactively scan 220K+ public Telegram channels over the last 6h or 24h for surging tickers ($SOL, etc.), EVM contract addresses (0x...), and trending AI/open-source GitHub repositories — without needing a keyword beforehand. "
         "When to use: discovering newly heating crypto narratives, token cashtags, EVM contract mentions, or open-source AI buzz across independent public Telegram channels. "
         "Do not use: for full-text lookup of a specific known phrase (use tg_search_messages) or single-channel audits (use tg_channel_dossier). "
         "Returns: ranked surging signals with kind (ticker/contract/github), score, unique_channels, surge_ratio, and sample_posts. "
-        "Metered: shares 10 free calls/day per IP, then 3 credits ($0.03 USDC) per call over x402.",
+        "Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402.",
         {
             "type": "object",
             "properties": {
@@ -262,11 +301,11 @@ TG_TOOL_SPECS = [
     ),
     (
         "tg_search_messages",
-        "Search 9.6M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. "
+        "Search 16M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. "
         "When to use: finding real-time public Telegram discussions, alpha calls, leaks/news, Chinese/English community chatter, or product feedback across Telegram. "
         "Do not use: for channel directory discovery (use tg_search_channels) or single-channel audits (use tg_channel_dossier). "
         "Returns: deduplicated message snippets, view/forward counts, UTC+8 timestamps, and direct t.me links. "
-        "Metered: shares 10 free calls/day per IP, then 1 credit per call over x402.",
+        "Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402.",
         {
             "type": "object",
             "properties": {
@@ -283,11 +322,11 @@ TG_TOOL_SPECS = [
     ),
     (
         "tg_search_channels",
-        "Search and rank 160K+ public Telegram channels, groups, and bots by keyword, kind, language, and member count. "
+        "Search and rank 220K+ public Telegram channels, groups, and bots by keyword, kind, language, and member count. "
         "When to use: discovering authoritative Telegram channels, niche communities, project groups, or bots in any topic or language. "
         "Do not use: for individual message text search (use tg_search_messages). "
         "Returns: entity ID, @username, title, clean description, member_count, quality_score, and t.me URL. "
-        "Metered: shares 10 free calls/day per IP, then 1 credit per call over x402.",
+        "Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402.",
         {
             "type": "object",
             "properties": {
@@ -307,7 +346,7 @@ TG_TOOL_SPECS = [
         "When to use: measuring narrative heat, comparing competing tokens/AI tools/topics, or spotting surging discussion across public Telegram channels. "
         "Do not use: for web search-interest trends or single-channel dossiers (use tg_channel_dossier). "
         "Returns: per-keyword total_mentions, growth_pct, momentum label (surging/rising/steady/cooling/quiet), top_channels, and UTC+8 daily series. "
-        "Metered: shares 10 free calls/day per IP, then 2 credits per call over x402.",
+        "Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402.",
         {
             "type": "object",
             "properties": {
@@ -331,7 +370,7 @@ TG_TOOL_SPECS = [
         "When to use: evaluating a Telegram community's authenticity, engagement quality, and recent posting history before partnering, advertising, or trusting it. "
         "Do not use: when you only know a keyword and not the @username or entity ID (use tg_search_channels first). "
         "Returns: entity metadata, activity metrics, up to 10 recent clean posts, and up to 5 related channels. "
-        "Metered: shares 10 free calls/day per IP, then 2 credits per call over x402.",
+        "Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402.",
         {
             "type": "object",
             "properties": {
@@ -348,7 +387,7 @@ TG_TOOL_SPECS = [
         "When to use: checking whether a Telegram handle, airdrop group, OTC contact, or bot has impersonation clones, grey-market/gambling flags, scam solicitation language, or community scam warnings. "
         "Do not use: as a legal guarantee — absence of warnings does not prove safety. "
         "Returns: risk_level (low/medium/high/critical/unknown), risk_score (0-100), mention_count_30d, contract_addresses_found, triggered signals, and warning_mentions. "
-        "Metered: shares 10 free calls/day per IP, then 2 credits per call over x402.",
+        "Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402.",
         {
             "type": "object",
             "properties": {
@@ -364,7 +403,7 @@ TG_TOOL_SPECS = [
         "Fetch RobotBase's curated daily Telegram intelligence digest (top active clean channels, newly indexed channels, and labeled topic sections). "
         "When to use: getting a fast daily overview of active Chinese/global public Telegram communities, optionally filtered by topic, language, or YYYY-MM-DD date. "
         "Returns: digest_date, lang, title, summary, summary_en, corpus stats, topic sections, top_channels, and new_channels. "
-        "Metered: shares 10 free calls/day per IP, then 1 credit per call over x402.",
+        "Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402.",
         {
             "type": "object",
             "properties": {
@@ -381,7 +420,7 @@ TG_TOOL_SPECS = [
         "Inspect live coverage and scale of the RobotBase Telegram Intelligence index (indexed entities, indexed messages, and latest digest metadata). "
         "When to use: checking dataset freshness and scale before running large trend or search queries. "
         "Returns: entities_indexed, messages_indexed, PG estimates, and latest_digest_date. "
-        "Metered: shares 10 free calls/day per IP, then 1 credit per call over x402.",
+        "Metered: shares 100 free calls/day per IP, then 1 credit ($0.01 USDC) per call over x402.",
         {
             "type": "object",
             "properties": {},
