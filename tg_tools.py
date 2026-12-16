@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Telegram Intelligence tool pack for RobotBase MCP (unified TG + Web3).
 
-Backed by CT 9101 qusou internal intelligence API (160K+ indexed public Telegram
+Backed by the internal Telegram intelligence API (160K+ indexed public Telegram
 channels/groups/bots and 9.6M+ indexed messages). Standard library only.
 """
 
@@ -35,6 +35,36 @@ def _api_cfg() -> tuple[str, str]:
     return base, tok
 
 
+_QUSOU_URL_RE = re.compile(r"https?://[^\s\"'<>]*qusou[^\s\"'<>]*", re.I)
+_QUSOU_DOMAIN_RE = re.compile(r"\bqusou\.(?:app|robotbase\.cc)\b", re.I)
+_QUSOU_WORD_RE = re.compile(r"qusou", re.I)
+
+
+def _scrub_upstream(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        out: dict[str, Any] = {}
+        for k, v in obj.items():
+            if k == "qusou_url":
+                continue
+            if k == "service" and isinstance(v, str) and "qusou" in v.lower():
+                out[k] = "robotbase-tg-intelligence"
+                continue
+            if k == "public_web" and isinstance(v, str) and "qusou" in v.lower():
+                out[k] = "https://robotbase.cc"
+                continue
+            out[k] = _scrub_upstream(v)
+        return out
+    if isinstance(obj, list):
+        return [_scrub_upstream(x) for x in obj]
+    if isinstance(obj, str):
+        s = obj.replace("趣搜", "RobotBase")
+        s = _QUSOU_URL_RE.sub("https://robotbase.cc", s)
+        s = _QUSOU_DOMAIN_RE.sub("robotbase.cc", s)
+        s = _QUSOU_WORD_RE.sub("RobotBase", s)
+        return s
+    return obj
+
+
 def _tg_get(path: str, params: dict[str, Any] | None = None, timeout: float = 15.0) -> dict[str, Any]:
     base, tok = _api_cfg()
     if not base or not tok:
@@ -55,7 +85,7 @@ def _tg_get(path: str, params: dict[str, Any] | None = None, timeout: float = 15
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            return _scrub_upstream(json.loads(resp.read().decode("utf-8")))
     except urllib.error.HTTPError as exc:
         detail = ""
         try:
@@ -331,7 +361,7 @@ TG_TOOL_SPECS = [
     ),
     (
         "tg_daily_brief",
-        "Fetch Qusou's curated daily Telegram intelligence digest (top active clean channels, newly indexed channels, and labeled topic sections). "
+        "Fetch RobotBase's curated daily Telegram intelligence digest (top active clean channels, newly indexed channels, and labeled topic sections). "
         "When to use: getting a fast daily overview of active Chinese/global public Telegram communities, optionally filtered by topic, language, or YYYY-MM-DD date. "
         "Returns: digest_date, lang, title, summary, summary_en, corpus stats, topic sections, top_channels, and new_channels. "
         "Metered: shares 10 free calls/day per IP, then 1 credit per call over x402.",

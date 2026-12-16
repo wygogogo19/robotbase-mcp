@@ -40,7 +40,7 @@ curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
 # Heuristic scam & impersonation check on a @username or project
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":5,"method":"tools/call",
-       "params":{"name":"tg_scam_check","arguments":{"target":"QuSouMovie"}}}'
+       "params":{"name":"tg_scam_check","arguments":{"target":"crypto"}}}'
 
 # Live Telegram corpus scale & coverage
 curl -s https://robotbase.cc/mcp -H 'content-type: application/json' \

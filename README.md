@@ -10,7 +10,7 @@
 ## Why RobotBase? (What Other MCP Providers Don't Have)
 
 - **Exclusive 9.6M+ Message / 160K+ Channel Telegram Corpus** — Real-time public Telegram narratives, crypto alpha, AI chatter and community signals hours or days before search engines index them.
-- **Zero Telegram Login / No MTProto Session Needed** — Stateless Streamable HTTP (`2025-06-18`) backed by our curated index ([qusou.app](https://qusou.app/)), with strict NSFW/grey-market safety filtering.
+- **Zero Telegram Login / No MTProto Session Needed** — Stateless Streamable HTTP (`2025-06-18`) backed by our proprietary curated index, with strict NSFW/grey-market safety filtering.
 - **TG Alpha + On-Chain Proof in One Session** — Compare 3–30 day Telegram mention velocity (`tg_trends`), inspect channel dossiers (`tg_channel_dossier`), score scam/impersonation risk (`tg_scam_check`), price prediction markets (`prediction_market_odds`), and verify settlement directly on ETH, Base, Polygon, BSC, or Solana.
 - **Zero API Keys, Shared Free Tier, Keyless x402** — **10 free calls/day/IP** shared across all 18 tools; beyond that settle per call in USDC on Base or Solana over x402 ($0.01–$0.03).
 
@@ -53,7 +53,7 @@ curl -s https://robotbase.cc/mcp \
 # 3) Run heuristic scam & impersonation check on a @username or project
 curl -s https://robotbase.cc/mcp \
   -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tg_scam_check","arguments":{"target":"QuSouMovie"}}}'
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tg_scam_check","arguments":{"target":"crypto"}}}'
 
 # 4) Verify Ethereum fee market in the same MCP endpoint
 curl -s https://robotbase.cc/mcp \

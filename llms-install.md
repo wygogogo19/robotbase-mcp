@@ -49,7 +49,7 @@ claude mcp add --transport http robotbase https://robotbase.cc/mcp
 
 - "Scan Telegram alpha radar for surging crypto tickers, contracts, and AI repos over the last 24h, then cross-check trending tokens."
 - "Search Telegram for recent discussions of DeepSeek and compare 7-day mention velocity against Claude."
-- "Run a channel due-diligence dossier and scam check on @QuSouMovie."
+- "Run a channel due-diligence dossier and scam check on @crypto."
 - "Get today's English Telegram intelligence brief alongside prediction market odds for Bitcoin."
 - "Did this Ethereum transaction confirm, and what is the next base fee?"
 

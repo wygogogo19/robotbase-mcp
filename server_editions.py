@@ -3434,7 +3434,6 @@ TOOL_OUTPUT_SCHEMAS = {
         "sections": {"type": "array", "items": {"type": "object"}},
         "top_channels": {"type": "array", "items": {"type": "object"}},
         "new_channels": {"type": "array", "items": {"type": "object"}},
-        "qusou_url": {"type": "string"},
         "cached": {"type": "boolean"},
     }),
     "tg_corpus_stats": _obj_schema({
@@ -5841,9 +5840,9 @@ X402_REST_ROUTES = [
     ("/api/x402/tg/search-messages", "tg_search_messages", {"query": "Solana", "days": 7, "limit": 5}, ["Telegram"], "Search 9.6M+ indexed public Telegram channel and group messages"),
     ("/api/x402/tg/search-channels", "tg_search_channels", {"query": "crypto", "kind": "channel", "limit": 5}, ["Telegram"], "Search and rank 160K+ public Telegram channels, groups, and bots"),
     ("/api/x402/tg/trends", "tg_trends", {"keywords": ["BTC", "Solana"], "days": 7}, ["Telegram"], "Compare daily Telegram mention velocity and momentum for 1-5 keywords"),
-    ("/api/x402/tg/channel-dossier", "tg_channel_dossier", {"identifier": "@QuSouMovie"}, ["Telegram"], "Get structured due-diligence dossier on a Telegram channel or group"),
-    ("/api/x402/tg/scam-check", "tg_scam_check", {"target": "@QuSouMovie"}, ["Telegram", "Security"], "Run heuristic scam, impersonation, and risk check on a Telegram target"),
-    ("/api/x402/tg/daily-brief", "tg_daily_brief", {"lang": "en"}, ["Telegram"], "Fetch Qusou's curated daily Telegram intelligence digest"),
+    ("/api/x402/tg/channel-dossier", "tg_channel_dossier", {"identifier": "@crypto"}, ["Telegram"], "Get structured due-diligence dossier on a Telegram channel or group"),
+    ("/api/x402/tg/scam-check", "tg_scam_check", {"target": "@crypto"}, ["Telegram", "Security"], "Run heuristic scam, impersonation, and risk check on a Telegram target"),
+    ("/api/x402/tg/daily-brief", "tg_daily_brief", {"lang": "en"}, ["Telegram"], "Fetch RobotBase's curated daily Telegram intelligence digest"),
     ("/api/x402/web3/prediction-market-odds", "prediction_market_odds", {"query": "bitcoin", "limit": 5}, ["Web3"], "Fetch live Polymarket / Manifold implied probabilities"),
     ("/api/x402/web3/crypto-trending", "crypto_trending", {"limit": 10}, ["Web3"], "Fetch CoinGecko trending coins, top markets, TVL, and Fear & Greed"),
 ]
