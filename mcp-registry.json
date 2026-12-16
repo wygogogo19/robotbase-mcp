@@ -1,8 +1,8 @@
 {
  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
  "name": "io.github.wygogogo19/robotbase-mcp",
- "description": "TG + Web3 MCP: exclusive Telegram Intel (9.6M+ msgs, Alpha Radar) + 5-chain Web3 (18 tools).",
- "version": "0.42.0",
+ "description": "Exclusive Telegram Intelligence MCP: 8 read-only tools across 9.6M+ msgs & 160K+ channels.",
+ "version": "0.43.0",
  "repository": {
   "url": "https://github.com/wygogogo19/robotbase-mcp",
   "source": "github",

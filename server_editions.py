@@ -38,13 +38,13 @@ except Exception:            # noqa: BLE001
 
 PROTOCOL_VERSION = "2025-06-18"
 # 2026-12-15 (v0.41.0): consolidated into one unified TG + Web3 category at https://robotbase.cc/mcp.
-EDITION = "tg-web3"
+EDITION = "tg"
 _EDITION_META = {
-    "tg-web3": ("robotbase-mcp", 8090,
-                "RobotBase MCP — Exclusive Telegram Intelligence + Web3"),
+    "tg": ("robotbase-mcp", 8090,
+           "RobotBase MCP — Exclusive Telegram Intelligence"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.42.0",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.43.0",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
@@ -3318,15 +3318,11 @@ _KEEP_TOOLS = {
     "tg_alpha_radar",
     "tg_search_messages", "tg_search_channels", "tg_trends",
     "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
-    "prediction_market_odds", "crypto_trending",
-    "eth_get_block", "eth_read_contract", "eth_get_logs",
-    "eth_get_transaction", "eth_get_account", "eth_get_fee_rates",
-    "evm_rpc", "solana_rpc",
 }
 
 
 def _edition_keep(name):
-    """Unified TG + Web3 allowlist (18 tools; auxiliary and meta tools retired)."""
+    """Pure Telegram Intelligence allowlist (8 exclusive tg_* tools; chain/web3 tools retired)."""
     if name == "broadcast_raw_transaction":
         return os.environ.get("RB_ENABLE_BROADCAST", "0") == "1"
     return name in _KEEP_TOOLS
@@ -3579,22 +3575,9 @@ def _tool_meta(name, sch):
 # Chain-first ordering; the TOOLS definition list stays grouped by backend for
 # maintenance, but every public catalog is emitted in this order.
 DISPLAY_GROUPS = [
-    ("① Telegram Intelligence — exclusive alpha radar, search, trends, dossiers & scam check", [
+    ("Telegram Intelligence — exclusive alpha radar, search, trends, dossiers, scam check & daily brief", [
         "tg_alpha_radar", "tg_search_messages", "tg_search_channels", "tg_trends",
         "tg_channel_dossier", "tg_scam_check", "tg_daily_brief", "tg_corpus_stats",
-    ]),
-    ("② Web3 Market Intelligence — prediction markets & crypto trending", [
-        "prediction_market_odds", "crypto_trending",
-    ]),
-    ("③ Ethereum (ETH) — settlement, fees & contract reads (external RPC)", [
-        "eth_get_block", "eth_read_contract", "eth_get_logs", "eth_get_transaction",
-        "eth_get_account", "eth_get_fee_rates",
-    ]),
-    ("④ EVM chains (Base / Polygon / BSC) — JSON-RPC reads", [
-        "evm_rpc",
-    ]),
-    ("⑤ Solana — JSON-RPC reads", [
-        "solana_rpc",
     ]),
 ]
 _DISPLAY_RANK = {n: i for i, n in enumerate(n for _g, names in DISPLAY_GROUPS for n in names)}
@@ -3849,27 +3832,29 @@ def call_tool(name, args):
             else:
                 out = {"result": out, "_metering": meter}
             return out
-    if name.startswith("cyberlibrary_") or name in (
-        "dev_trending", "social_hot", "attention_trend",
-        "list_chains", "chain_status", "robotbase_services", "robotbase_capabilities",
+    if (
+        name.startswith(("cyberlibrary_", "eth_"))
+        or name in (
+            "dev_trending", "social_hot", "attention_trend",
+            "list_chains", "chain_status", "robotbase_services", "robotbase_capabilities",
+            "prediction_market_odds", "crypto_trending", "evm_rpc", "solana_rpc",
+        )
     ):
-        raise ValueError("tool_retired: this tool was retired on 2026-12-15; RobotBase MCP is now unified TG + Web3 (18 tools) at https://robotbase.cc/mcp")
+        raise ValueError("tool_retired: this tool was retired on 2026-12-16; RobotBase MCP is now focused exclusively on Telegram Intelligence (8 tools) at https://robotbase.cc/mcp")
     raise ValueError(f"unknown tool: {name}")
 
 
 
 def _edition_instructions():
     n = len(TOOLS)
-    common = (" Every tool is a read-only query: none of them sign, trade, move funds or hold "
-              "keys. Each IP gets 10 free calls/day shared across all %d tools; past that, "
-              "calls settle in USDC on Base or Solana over x402. x402 needs no account, no API key "
-              "and no subscription. Every x402-paid answer carries its own payment-response metadata." % n)
-    return ("RobotBase MCP is the unified TG + Web3 intelligence surface for AI agents (%d read-only tools "
-            "at https://robotbase.cc/mcp): 8 exclusive Telegram Intelligence tools across 9.6M+ indexed "
-            "messages & 160K+ channels (alpha radar, live search, mention velocity trends, channel dossiers, scam check, "
-            "daily briefs, corpus stats), 2 Web3 market intelligence tools (prediction_market_odds, "
-            "crypto_trending), and 8 live chain tools across ETH / Base / Polygon / BSC / Solana via "
-            "managed external RPC (6 eth_* tools, evm_rpc, solana_rpc)." % n + common)
+    common = (" Every tool is a read-only query: zero Telegram login, no MTProto session, and no custody. "
+              "Each IP gets 10 free calls/day shared across all %d tools; past that, calls settle in USDC "
+              "on Base or Solana over x402 (or via optional Pro monthly Bearer tokens at admin@robotbase.cc). "
+              "Every x402-paid answer carries its own payment-response metadata." % n)
+    return ("RobotBase MCP is the exclusive Telegram Intelligence MCP for AI agents (%d read-only tools "
+            "at https://robotbase.cc/mcp) across 9.6M+ indexed public messages and 160K+ channels: "
+            "tg_alpha_radar, tg_search_messages, tg_search_channels, tg_trends, tg_channel_dossier, "
+            "tg_scam_check, tg_daily_brief, and tg_corpus_stats." % n + common)
 
 
 def handle(msg):
@@ -3931,8 +3916,10 @@ def handle(msg):
             if isinstance(out, dict):
                 _img_b64 = out.pop("_image_b64", None)
                 _img_mime = out.pop("_image_mime", None)
-            if name == "tg_alpha_radar":
-                out = _enrich_alpha_radar_web3(out)
+            if name == "tg_alpha_radar" and isinstance(out, dict):
+                for _sig in out.get("signals") or []:
+                    if isinstance(_sig, dict):
+                        _sig.pop("suggested_web3_tools", None)
             if _img_b64:
                 _meta_out = dict(out) if isinstance(out, dict) else {"result": out}
                 _meta_out.setdefault("image", {"mime_type": _img_mime or "image/jpeg",
@@ -3980,8 +3967,8 @@ def handle(msg):
 
 DOC_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RobotBase MCP · Exclusive Telegram Intelligence + Web3 (18 tools)</title>
-<meta name="description" content="One unified TG + Web3 MCP endpoint for AI agents: 8 exclusive Telegram Intelligence tools (9.6M+ messages, 160K+ channels) + 10 Web3 market and 5-chain external-RPC tools. __TOOL_COUNT__ read-only tools; first 10 calls/day/IP free, then x402 USDC on Base or Solana.">
+<title>RobotBase MCP · Exclusive Telegram Intelligence (8 tools)</title>
+<meta name="description" content="Exclusive Telegram Intelligence MCP for AI agents (9.6M+ public messages, 160K+ channels): alpha radar, search, mention velocity trends, channel dossiers, scam checks &amp; daily briefs. __TOOL_COUNT__ read-only tools; 10 free calls/day/IP, then x402 USDC or Pro monthly.">
 <style>
 :root{--bg:#070a0f;--panel:#0f141c;--line:#1f2733;--text:#e8eef6;--muted:#8b98a9;--brand:#ff7a2f;--brand2:#ffc46b}
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
@@ -4050,18 +4037,12 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 <table><tr><th style="width:230px">Tool</th><th>What it returns</th></tr>__TOOLS_ROWS__</table>
 </div>
 
-<h2>Architecture (TG Intelligence + 5 chains, 0 self-hosted)</h2>
+<h2>Architecture (Pure Telegram Intelligence · Stateless HTTP)</h2>
 <div class="card"><pre>External AI agent ──HTTPS (Streamable HTTP)──► https://robotbase.cc/mcp
                                             │ Cloudflare Tunnel
                                             ▼
-                      gateway (/mcp reverse proxy) ──► Unified MCP service
-                        ├── TG Intel   9.6M+ public messages / 160K+ channels
-                        ├── Markets    Polymarket / Manifold / CoinGecko / DEXScreener / DefiLlama
-                        ├── ETH        managed external RPC (no local node)
-                        ├── Base       managed external RPC (no local node)
-                        ├── Polygon    managed external RPC (no local node)
-                        ├── BSC        managed external RPC (no local node)
-                        └── Solana     managed external RPC (no local node)</pre></div>
+                      gateway (/mcp reverse proxy) ──► MCP service (:8090)
+                        └── Telegram Intel Corpus   9.6M+ public messages / 160K+ channels</pre></div>
 
 <h2>Rate limits and privacy</h2>
 <div class="card"><div class="grid">
@@ -4070,7 +4051,7 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 <div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet — <b>no API key, no subscription</b>.</div></div>
 <div><div class="muted">Anonymous</div><div><b>120 req/min/IP</b></div></div>
 <div><div class="muted">Privacy</div><div>Audit keeps only the first 16 chars of the IP SHA256 — <b>query arguments are never logged</b></div></div>
-<div><div class="muted">Data</div><div>Read-only intelligence &amp; on-chain data; no trading, signing or custody</div></div>
+<div><div class="muted">Data</div><div>Read-only public Telegram intelligence; zero MTProto login, no custody</div></div>
 </div></div>
 
 <h2 id="pricing">Pricing</h2>
@@ -4093,9 +4074,9 @@ metadata and the reset time (00:00 Asia/Shanghai).</p>
 <li>"Which Telegram channels cover crypto alpha in English or Chinese?" → <code>tg_search_channels</code></li>
 <li>"Compare Telegram mention velocity for SOL vs ETH over 7 days" → <code>tg_trends</code></li>
 <li>"Run a legitimacy/scam check on this Telegram channel" → <code>tg_scam_check</code></li>
-<li>"What is trending in crypto &amp; prediction markets right now?" → <code>crypto_trending</code> / <code>prediction_market_odds</code></li>
-<li>"Did this Ethereum txid settle, and what are current ETH gas fees?" → <code>eth_get_transaction</code> / <code>eth_get_fee_rates</code></li>
-<li>"Read Base/Polygon/BSC contract state or Solana slot" → <code>evm_rpc</code> / <code>solana_rpc</code></li>
+<li>"Scan surging tickers, contract launches &amp; AI GitHub buzz on Telegram over 24h" → <code>tg_alpha_radar</code></li>
+<li>"Give me a structured due-diligence dossier on @crypto" → <code>tg_channel_dossier</code></li>
+<li>"Fetch today's curated bilingual Telegram intelligence brief" → <code>tg_daily_brief</code></li>
 </ul></div>
 
 <p class="muted" style="margin-top:26px">RobotBase · read-only on-chain data infrastructure · <a href="https://robotbase.cc/">robotbase.cc</a> ·
@@ -5756,7 +5737,7 @@ other windows: <a href="/mcp/stats?hours=1">1h</a> · <a href="/mcp/stats?hours=
 # ---- 2026-10-25: per-edition llms.txt (previously 404 on subdomains) ----
 def _llms_text():
     base = _EDITION_BASE.get(EDITION, "https://robotbase.cc")
-    lines = ["# RobotBase MCP — Exclusive Telegram Intelligence + Web3",
+    lines = ["# RobotBase MCP — Exclusive Telegram Intelligence",
              "",
              "> " + _edition_card_desc(),
              "",
@@ -5782,18 +5763,16 @@ def _llms_text():
 
 # ---- 2026-12-15: unified TG + Web3 server card ----
 _EDITION_BASE = {
-    "tg-web3": "https://robotbase.cc",
+    "tg": "https://robotbase.cc",
 }
 
 
 def _edition_card_desc():
     n = len(TOOLS)
-    return ("RobotBase MCP is a unified TG + Web3 read-only MCP endpoint (%d tools at https://robotbase.cc/mcp): "
-            "8 exclusive Telegram Intelligence tools across 9.6M+ indexed messages and 160K+ channels "
-            "(alpha radar, live search, mention velocity trends, channel dossiers, scam check, daily briefs, corpus stats), "
-            "2 Web3 market intelligence tools (prediction_market_odds, crypto_trending), and 8 live chain tools "
-            "across ETH/Base/Polygon/BSC/Solana via managed external RPC (0 self-hosted). "
-            "First %d calls/day/IP are free across all tools; after that x402 USDC on Base or Solana."
+    return ("RobotBase MCP is an exclusive Telegram Intelligence read-only MCP endpoint (%d tools at https://robotbase.cc/mcp) "
+            "across 9.6M+ indexed public messages and 160K+ channels: alpha radar, live search, channel discovery, "
+            "mention velocity trends, channel dossiers, scam check, daily briefs, and corpus stats. "
+            "First %d calls/day/IP are free across all tools; after that x402 USDC (Base/Solana) or Pro monthly ($29-$99/mo)."
             % (n, FREE_CALLS_PER_DAY))
 
 
@@ -5806,13 +5785,11 @@ def server_card():
         "risk_library_free_calls_per_day": FREE_CALLS_PER_DAY,
         "metered": "past the shared %d/day: x402 USDC on Base or Solana (1 credit = $0.01; 3 credits for tg_alpha_radar; 2 credits for tg_trends/tg_channel_dossier/tg_scam_check; 1 credit for all other tools)" % FREE_CALLS_PER_DAY,
         "api_key": "none for x402; no account required",
-        "subscription": "not offered",
+        "subscription": "optional Pro/Custom plans ($29-$99/mo) via admin@robotbase.cc",
     }
     tags = [
         "mcp-server", "read-only", "x402", "ai-agents",
-        "telegram", "telegram-intelligence", "osint", "scam-check",
-        "crypto", "prediction-markets", "ethereum", "base", "polygon",
-        "bsc", "solana", "web3", "onchain",
+        "telegram", "telegram-intelligence", "alpha-radar", "osint", "scam-check",
     ]
     return {
         "name": SERVER_INFO["name"],
@@ -5836,15 +5813,13 @@ def server_card():
 
 
 X402_REST_ROUTES = [
-    ("/api/x402/tg/alpha-radar", "tg_alpha_radar", {"category": "all", "hours": 24, "limit": 10}, ["Telegram", "Web3"], "Scan surging Telegram tickers, EVM contracts & AI GitHub repos"),
+    ("/api/x402/tg/alpha-radar", "tg_alpha_radar", {"category": "all", "hours": 24, "limit": 10}, ["Telegram"], "Scan surging Telegram tickers, EVM contracts & AI GitHub repos"),
     ("/api/x402/tg/search-messages", "tg_search_messages", {"query": "Solana", "days": 7, "limit": 5}, ["Telegram"], "Search 9.6M+ indexed public Telegram channel and group messages"),
     ("/api/x402/tg/search-channels", "tg_search_channels", {"query": "crypto", "kind": "channel", "limit": 5}, ["Telegram"], "Search and rank 160K+ public Telegram channels, groups, and bots"),
     ("/api/x402/tg/trends", "tg_trends", {"keywords": ["BTC", "Solana"], "days": 7}, ["Telegram"], "Compare daily Telegram mention velocity and momentum for 1-5 keywords"),
     ("/api/x402/tg/channel-dossier", "tg_channel_dossier", {"identifier": "@crypto"}, ["Telegram"], "Get structured due-diligence dossier on a Telegram channel or group"),
     ("/api/x402/tg/scam-check", "tg_scam_check", {"target": "@crypto"}, ["Telegram", "Security"], "Run heuristic scam, impersonation, and risk check on a Telegram target"),
     ("/api/x402/tg/daily-brief", "tg_daily_brief", {"lang": "en"}, ["Telegram"], "Fetch RobotBase's curated daily Telegram intelligence digest"),
-    ("/api/x402/web3/prediction-market-odds", "prediction_market_odds", {"query": "bitcoin", "limit": 5}, ["Web3"], "Fetch live Polymarket / Manifold implied probabilities"),
-    ("/api/x402/web3/crypto-trending", "crypto_trending", {"limit": 10}, ["Web3"], "Fetch CoinGecko trending coins, top markets, TVL, and Fear & Greed"),
 ]
 X402_ROUTE_MAP = {r[0]: r for r in X402_REST_ROUTES}
 
@@ -5923,7 +5898,7 @@ def build_openapi_spec():
                 "operationId": "list_mcp_tools",
                 "security": [],
                 "tags": ["Discovery"],
-                "summary": "List all 18 RobotBase MCP tools (free catalog)",
+                "summary": "List all 8 RobotBase Telegram Intelligence MCP tools (free catalog)",
                 "responses": {
                     "200": {
                         "description": "Compact MCP tool catalog JSON",
@@ -5981,14 +5956,14 @@ def build_openapi_spec():
     return {
         "openapi": "3.1.0",
         "info": {
-            "title": "RobotBase — Exclusive Telegram Intelligence + Web3 API",
+            "title": "RobotBase — Exclusive Telegram Intelligence API",
             "version": SERVER_INFO["version"],
-            "description": "Exclusive Telegram Intelligence across 9.6M+ indexed public messages and 160K+ channels fused with Web3 market signals and 5-chain verification.",
+            "description": "Exclusive Telegram Intelligence across 9.6M+ indexed public messages and 160K+ channels (alpha radar, search, trends, channel dossiers, scam checks, daily briefs, corpus stats).",
             "x-guidance": (
-                "Paid REST routes (/api/x402/*) return an HTTP 402 x402 v2 Payment-Required challenge on Base or Solana USDC. "
+                "Paid REST routes (/api/x402/tg/*) return an HTTP 402 x402 v2 Payment-Required challenge on Base or Solana USDC. "
                 "Settling one 0.10 USDC pack issues 10 reusable credits tied to the signed payment payload (tg_alpha_radar=3 credits; "
                 "tg_trends/tg_channel_dossier/tg_scam_check=2 credits; all other tools=1 credit) — resend the same Payment-Signature header across calls until spent. "
-                "All 18 tools (including ETH/Base/Polygon/BSC/Solana RPC) are also available over MCP Streamable HTTP at POST https://robotbase.cc/mcp with 10 free calls/day/IP."
+                "All 8 Telegram Intelligence tools are also available over MCP Streamable HTTP at POST https://robotbase.cc/mcp with 10 free calls/day/IP (or Pro monthly plans at admin@robotbase.cc)."
             ),
             "contact": {"email": "ops@robotbase.cc", "url": "https://robotbase.cc/"},
         },

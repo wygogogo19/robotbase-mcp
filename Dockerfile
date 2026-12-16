@@ -1,12 +1,12 @@
-# Unified TG + Web3 MCP server (17 tools: 7 Telegram Intelligence + 2 market + 8 5-chain external RPC).
-# All chain and provider endpoints are environment-driven; no secrets are baked in.
+# Pure Telegram Intelligence MCP server (8 tools across 9.6M+ public messages & 160K+ channels).
+# All upstream endpoints are environment-driven; no secrets are baked in.
 FROM python:3.12-slim
 
 WORKDIR /app
 COPY server_editions.py server.py tg_tools.py x402_pay.py ./
 
 ENV RB_BIND=0.0.0.0 \
-    RB_EDITION=tg-web3 \
+    RB_EDITION=tg \
     RB_PORT=8090 \
     RB_PUBLIC_MCP_URL=https://robotbase.cc/mcp \
     PYTHONUNBUFFERED=1

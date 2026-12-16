@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Telegram Intelligence tool pack for RobotBase MCP (unified TG + Web3).
+"""Telegram Intelligence tool pack for RobotBase MCP (Pure Telegram Intelligence).
 
 Backed by the internal Telegram intelligence API (160K+ indexed public Telegram
 channels/groups/bots and 9.6M+ indexed messages). Standard library only.
@@ -245,9 +245,9 @@ TG_TOOL_SPECS = [
     (
         "tg_alpha_radar",
         "Proactively scan 160K+ public Telegram channels over the last 6h or 24h for surging tickers ($SOL, etc.), EVM contract addresses (0x...), and trending AI/open-source GitHub repositories — without needing a keyword beforehand. "
-        "When to use: discovering newly heating crypto narratives, tokens, contract launches, or open-source AI buzz across independent Telegram channels before checking CoinGecko/Polymarket/EVM RPC. "
+        "When to use: discovering newly heating crypto narratives, token cashtags, EVM contract mentions, or open-source AI buzz across independent public Telegram channels. "
         "Do not use: for full-text lookup of a specific known phrase (use tg_search_messages) or single-channel audits (use tg_channel_dossier). "
-        "Returns: ranked surging signals with kind (ticker/contract/github), score, unique_channels, surge_ratio, sample_posts, and suggested_web3_tools. "
+        "Returns: ranked surging signals with kind (ticker/contract/github), score, unique_channels, surge_ratio, and sample_posts. "
         "Metered: shares 10 free calls/day per IP, then 3 credits ($0.03 USDC) per call over x402.",
         {
             "type": "object",
@@ -264,7 +264,7 @@ TG_TOOL_SPECS = [
         "tg_search_messages",
         "Search 9.6M+ indexed public Telegram channel and group messages with deduplication and safe-mode filtering. "
         "When to use: finding real-time public Telegram discussions, alpha calls, leaks/news, Chinese/English community chatter, or product feedback across Telegram. "
-        "Do not use: for on-chain transactions (use the Web3 tools on robotbase.cc/mcp). "
+        "Do not use: for channel directory discovery (use tg_search_channels) or single-channel audits (use tg_channel_dossier). "
         "Returns: deduplicated message snippets, view/forward counts, UTC+8 timestamps, and direct t.me links. "
         "Metered: shares 10 free calls/day per IP, then 1 credit per call over x402.",
         {

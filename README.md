@@ -1,18 +1,16 @@
-# RobotBase MCP — Exclusive Telegram Intelligence + Web3 (18 Tools)
+# RobotBase MCP — Exclusive Telegram Intelligence (8 Tools)
 
-> **Status 2026-12-15 — v0.42.0.**
-> **Consolidated into one high-signal `TG + Web3` surface at [`https://robotbase.cc/mcp`](https://robotbase.cc/mcp):** **8 exclusive Telegram Intelligence tools** across **9.6M+ indexed public messages & 160K+ channels** fused directly with **10 Web3 market and 5-chain verification tools** (Ethereum, Base, Polygon, BSC, Solana via managed external RPC; **0 self-hosted nodes**).
-> Generic tools (CyberLibrary, Dev trends, social/attention hotlists, redundant status/meta wrappers) and scattered edition subdomains have been retired.
-> **v0.42.0 note:** added proactive **`tg_alpha_radar`** (surging tickers, EVM contracts & AI GitHub repos with CoinGecko cross-tagging), MCP `2025-06-18` `outputSchema` + `structuredContent` on all 18 tools, completed-day trend calculations, stronger scam recall, bilingual daily briefs, and self-service `/try` inputs.
+> **Status 2026-12-16 — v0.43.0.**
+> **Focused exclusively on Telegram Intelligence at [`https://robotbase.cc/mcp`](https://robotbase.cc/mcp):** **8 read-only tools** across **9.6M+ indexed public messages & 160K+ channels/groups** — proactive alpha radar, full-text search, channel discovery, mention velocity trends, due-diligence dossiers, heuristic scam checks, bilingual daily briefs, and live corpus stats.
+> On-chain RPC and Web3 market tools have been retired so every call goes straight to low-latency Telegram intelligence.
 
 ---
 
-## Why RobotBase? (What Other MCP Providers Don't Have)
+## Why RobotBase?
 
-- **Exclusive 9.6M+ Message / 160K+ Channel Telegram Corpus** — Real-time public Telegram narratives, crypto alpha, AI chatter and community signals hours or days before search engines index them.
-- **Zero Telegram Login / No MTProto Session Needed** — Stateless Streamable HTTP (`2025-06-18`) backed by our proprietary curated index, with strict NSFW/grey-market safety filtering.
-- **TG Alpha + On-Chain Proof in One Session** — Compare 3–30 day Telegram mention velocity (`tg_trends`), inspect channel dossiers (`tg_channel_dossier`), score scam/impersonation risk (`tg_scam_check`), price prediction markets (`prediction_market_odds`), and verify settlement directly on ETH, Base, Polygon, BSC, or Solana.
-- **Zero API Keys, Shared Free Tier, Keyless x402** — **10 free calls/day/IP** shared across all 18 tools; beyond that settle per call in USDC on Base or Solana over x402 ($0.01–$0.03).
+- **Exclusive 9.6M+ Message / 160K+ Channel Corpus** — Spot surging tickers, EVM contract launches, AI open-source chatter, and community risk warnings hours or days before search engines index them.
+- **Zero Telegram Login / No MTProto Session Needed** — Stateless Streamable HTTP (`2025-06-18`) with `outputSchema` & `structuredContent`, OpenAPI 3.1 x402 REST routes, and strict NSFW/grey-market safe filtering.
+- **Flexible Billing (Free + x402 USDC + Pro Monthly)** — **10 free calls/day/IP** shared across all 8 tools; pay per call via x402 USDC (Base/Solana), or grab a **Pro / Custom Monitor ($29–$99/mo)** Bearer token via [`admin@robotbase.cc`](mailto:admin@robotbase.cc).
 
 ---
 
@@ -40,73 +38,58 @@ claude mcp add --transport http robotbase https://robotbase.cc/mcp
 **Try live calls immediately (`curl`):**
 
 ```bash
-# 1) Search 9.6M+ indexed public Telegram posts
+# 1) Proactive 24h alpha radar across 160K+ public channels
 curl -s https://robotbase.cc/mcp \
   -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tg_search_messages","arguments":{"query":"deepseek","limit":5}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tg_alpha_radar","arguments":{"category":"all","hours":24,"limit":5}}}'
 
-# 2) Compare daily Telegram mention velocity over 7 days
+# 2) Search 9.6M+ indexed public Telegram posts
 curl -s https://robotbase.cc/mcp \
   -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tg_trends","arguments":{"keywords":["deepseek","claude"],"days":7}}}'
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tg_search_messages","arguments":{"query":"deepseek","limit":5}}}'
 
-# 3) Run heuristic scam & impersonation check on a @username or project
+# 3) Run heuristic scam & impersonation check on a @username or keyword
 curl -s https://robotbase.cc/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tg_scam_check","arguments":{"target":"crypto"}}}'
-
-# 4) Verify Ethereum fee market in the same MCP endpoint
-curl -s https://robotbase.cc/mcp \
-  -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"eth_get_fee_rates","arguments":{}}}'
 ```
 
-Live interactive demo (no signup): <https://robotbase.cc/try> · TG Guide: <https://robotbase.cc/guides/telegram-intelligence-mcp>
+Live interactive sandbox (no signup): <https://robotbase.cc/try> · Guide: <https://robotbase.cc/guides/telegram-intelligence-mcp>
 
 ---
 
-## Complete Tool Surface (18 Unified Tools)
-
-### 1. Telegram Intelligence — 8 Exclusive Tools
+## Complete Tool Surface (8 Exclusive Tools)
 
 | Tool | Description | Cost after free pool |
 |---|---|---:|
-| `tg_alpha_radar` | Proactive 6h/24h scanner across 160K+ channels for surging `$tickers`, `0x` contracts & AI GitHub repos | 3 credits ($0.03) |
-| `tg_search_messages` | Full-text search across 9.6M+ deduplicated public Telegram posts with views/forwards & attribution | 1 credit ($0.01) |
-| `tg_search_channels` | Discover and rank 160K+ public channels, groups & bots by keyword, language, category & members | 1 credit ($0.01) |
+| `tg_alpha_radar` | Proactive 6h/24h scanner for surging `$tickers`, `0x` contracts & trending AI GitHub repos | 3 credits ($0.03) |
+| `tg_search_messages` | Full-text search across 9.6M+ deduplicated public Telegram posts with views/forwards & `t.me` links | 1 credit ($0.01) |
+| `tg_search_channels` | Discover and rank 160K+ public channels, groups & bots by keyword, language & members | 1 credit ($0.01) |
 | `tg_trends` | Compare 3–30 day daily mention velocity, momentum & top discussing channels for 1–5 keywords | 2 credits ($0.02) |
-| `tg_channel_dossier` | Structured channel due diligence: 7d post velocity, avg views/forwards, originality & related channels | 2 credits ($0.02) |
-| `tg_scam_check` | Heuristic scam, impersonation & rug-risk assessment (0–100 score) for `@username`, `t.me` link or keyword | 2 credits ($0.02) |
-| `tg_daily_brief` | Curated daily Telegram intelligence digest (<3.1 KB compact payload) | 1 credit ($0.01) |
-| `tg_corpus_stats` | Live corpus scale, indexed entity/message counts & category breakdown | 1 credit ($0.01) |
-
-### 2. Web3 Markets & 5-Chain External RPC — 10 Tools
-
-| Category | Tools | Scope & Cost |
-|---|---|---|
-| **Web3 Market Intelligence (2)** | `prediction_market_odds`, `crypto_trending` | Live Polymarket/Manifold odds + CoinGecko/DEXScreener/DefiLlama momentum · 1 credit ($0.01) |
-| **Ethereum External RPC (6)** | `eth_get_block`, `eth_read_contract`, `eth_get_logs`, `eth_get_transaction`, `eth_get_account`, `eth_get_fee_rates` | Full read-only ETH verification · 1 credit ($0.01) |
-| **EVM Multi-Chain RPC (1)** | `evm_rpc` | Read-only Base, Polygon & BSC via managed external RPC · 1 credit ($0.01) |
-| **Solana External RPC (1)** | `solana_rpc` | Read-only Solana slots, blocks, balances & token accounts · 1 credit ($0.01) |
+| `tg_channel_dossier` | Structured channel due diligence: 7d post cadence, avg views/forwards, originality & related peers | 2 credits ($0.02) |
+| `tg_scam_check` | Heuristic scam, impersonation & rug-risk score (0–100), 30d mentions, `0x` addresses & warnings | 2 credits ($0.02) |
+| `tg_daily_brief` | Curated bilingual daily Telegram intelligence digest (`en` / `bilingual` / `zh`) | 1 credit ($0.01) |
+| `tg_corpus_stats` | Live corpus scale, indexed entity/message counts & latest digest coverage | 1 credit ($0.01) |
 
 ---
 
-## Pricing & x402 Billing
+## Pricing: Free + x402 + Pro ($29–$99/mo)
 
-- **Free Tier:** **10 calls/day/IP** shared across all 18 tools (resets 00:00 `Asia/Shanghai`, no API key, no signup).
-- **Rate Limit:** 120 req/min per IP.
-- **Pay-Per-Call (x402):** When the daily free room is spent, calls return `HTTP 402` with `accepts[]` payment terms (USDC on **Base** or **Solana**):
-  - **10 credits = 0.10 USDC** ($0.01/credit)
-  - **100 credits = 1.00 USDC** ($0.01/credit)
-- **Non-custodial & Read-only:** RobotBase never holds private keys, signs transactions, or exposes public RPC endpoints.
+- **Free Tier:** **10 calls/day/IP** shared across all 8 tools (resets 00:00 `Asia/Shanghai`, 120 req/min burst).
+- **Self-Serve Pay-Per-Call (x402):** Past the daily free pool, calls return `HTTP 402` with `accepts[]` payment terms (USDC on **Base** or **Solana**: `10 credits = 0.10 USDC`, `100 credits = 1.00 USDC`).
+- **Pro / Custom Monitor ($29–$99/mo):**
+  - **Pro Bulk API (`$29/mo`):** dedicated Bearer token (MCP + `/api/x402/tg/*` REST), 10,000 calls/month, no wallet required.
+  - **Custom Monitor (`$99/mo`):** real-time custom keyword/cashtag/contract/channel alerts pushed to your Webhook or Telegram Bot + 50,000+ calls/month.
+  - Email [`admin@robotbase.cc`](mailto:admin@robotbase.cc) for same-day founding-customer onboarding.
 
 ---
 
 ## Machine-Readable Discovery & Monitoring
 
 - Server Card: <https://robotbase.cc/.well-known/mcp/server-card.json>
+- OpenAPI 3.1 (`x402` REST): <https://robotbase.cc/openapi.json>
 - Compact Catalog: <https://robotbase.cc/tools.json> · Full Schemas: <https://robotbase.cc/tools.full.json>
-- x402 Resources: <https://robotbase.cc/x402-resources.json>
+- x402 Resources: <https://robotbase.cc/.well-known/x402-resources.json>
 - LLM Install Guide: <https://robotbase.cc/llms.txt> · <https://robotbase.cc/llms-install.md>
 - 24h Usage Audit: <https://robotbase.cc/mcp/stats?hours=24>
 
@@ -114,12 +97,10 @@ Live interactive demo (no signup): <https://robotbase.cc/try> · TG Guide: <http
 
 ## Self-Hosting
 
-The repository ships a minimal zero-dependency Python 3.12 server (`server_editions.py` + `server.py` + `tg_tools.py` + `x402_pay.py`) and `Dockerfile`:
-
 ```bash
 cp examples/env.example .env
-# configure RB_TG_API_URL / RB_TG_API_TOKEN and external RPC endpoints
-RB_EDITION=tg-web3 RB_PORT=8090 python3 server_editions.py
+# configure RB_TG_API_URL / RB_TG_API_TOKEN
+RB_EDITION=tg RB_PORT=8090 python3 server_editions.py
 ```
 
 See [examples/env.example](examples/env.example), [examples/x402.env.example](examples/x402.env.example), and [examples/curl.md](examples/curl.md).

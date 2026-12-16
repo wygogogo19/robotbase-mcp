@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to release (e.g. v0.41.1)"
+        description: "Existing tag to release (e.g. v0.43.0)"
         required: true
 
 permissions:
@@ -39,21 +39,18 @@ jobs:
             exit 0
           fi
           NOTES=$(cat <<'EOF'
-          ## RobotBase MCP — Unified TG + Web3 (17 Tools)
+          ## RobotBase MCP — Exclusive Telegram Intelligence (8 Tools)
 
           **Single endpoint:** `https://robotbase.cc/mcp`
 
-          - **Telegram Intelligence — 7 Exclusive Tools**: `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across **9.6M+ indexed public messages & 160K+ channels/groups**.
-          - **Web3 Markets & 5-Chain External RPC — 10 Tools**: `prediction_market_odds`, `crypto_trending`, 6 Ethereum verification tools (`eth_get_block`, `eth_read_contract`, `eth_get_logs`, `eth_get_transaction`, `eth_get_account`, `eth_get_fee_rates`), `evm_rpc` (Base/Polygon/BSC), `solana_rpc` (**0 self-hosted nodes**).
-          - **Consolidated in v0.41.0**: Retired separate `tg` / `web3` / `dev` / `content` subdomains and dropped generic CyberLibrary, Dev trends, Social/Attention hotlists, and redundant status wrappers.
-          - **v0.41.1 cleanup**: Removed the retired web-tool implementation, provider clients/config, web-only databases and legacy web billing keys; the 17-tool surface and x402 pricing are unchanged.
+          - **8 Exclusive Telegram Intelligence Tools**: `tg_alpha_radar`, `tg_search_messages`, `tg_search_channels`, `tg_trends`, `tg_channel_dossier`, `tg_scam_check`, `tg_daily_brief`, `tg_corpus_stats` across **9.6M+ indexed public messages & 160K+ channels/groups**.
+          - **Focused in v0.43.0**: Retired all external on-chain RPC and Web3 market tools so every query runs fast and reliably against the Telegram Intelligence corpus.
+          - **Billing**: 10 free calls/day/IP shared across all 8 tools; past that pay per call via x402 USDC (Base or Solana) or choose Pro / Custom Monitor ($29–$99/mo via `admin@robotbase.cc`).
 
-          Shared **10 free calls/day/IP** across all 17 tools; past that x402 USDC on Base or Solana ($0.01–$0.02).
-          No API keys, no accounts, no custody. Read-only.
-
-          Try live: https://robotbase.cc/try · TG Guide: https://robotbase.cc/guides/telegram-intelligence-mcp · Registry: https://registry.modelcontextprotocol.io
+          Read-only · Zero Telegram login required · No custody.
+          Try live: https://robotbase.cc/try · Guide: https://robotbase.cc/guides/telegram-intelligence-mcp
           EOF
           )
           gh release create "$TAG" \
-            --title "$TAG — Unified TG + Web3 MCP (17 Tools at robotbase.cc/mcp)" \
+            --title "$TAG — Exclusive Telegram Intelligence MCP (8 Tools at robotbase.cc/mcp)" \
             --notes "$NOTES"
