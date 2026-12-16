@@ -1,8 +1,14 @@
 name: Publish to MCP Registry
 
-# Disabled automatic triggers on 2026-12-16: hosted RobotBase MCP is retired.
-# Kept manual-only (workflow_dispatch) so pushes/tags never re-publish to the Registry.
+# Publishes the unified TG + Web3 entry (io.github.wygogogo19/robotbase-mcp)
+# to the official MCP Registry using GitHub OIDC.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "mcp-registry.json"
+      - ".github/workflows/publish-mcp-registry.yml"
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +20,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - run: |
-          echo "Hosted RobotBase MCP was retired on 2026-12-16. Publication is disabled."
-          exit 1
+      - uses: actions/checkout@v5
+
+      - name: Install mcp-publisher
+        run: |
+          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+
+      - name: Authenticate to the MCP Registry (GitHub OIDC)
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish mcp-registry.json
+        run: |
+          set -euo pipefail
+          f="mcp-registry.json"
+          VERSION=$(python3 -c "import json;print(json.load(open('$f'))['version'])")
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "${GITHUB_REF_NAME:-}" != "v$VERSION" ]; then
+            echo "::notice title=Tag ignored::$GITHUB_REF_NAME does not match $f v$VERSION"
+            exit 0
+          fi
+          ./mcp-publisher validate "$f"
+          OUT=$(./mcp-publisher publish "$f" 2>&1) || true
+          printf '%s\n' "$OUT"
+          if printf '%s' "$OUT" | grep -qiE 'already (exists|published)|duplicate|conflict'; then
+            echo "::notice title=Already published::$f v$VERSION"
+            exit 0
+          fi
+          printf '%s' "$OUT" | grep -qiE 'published|success' || {
+            echo "::error title=Publish failed::$f"
+            exit 1
+          }

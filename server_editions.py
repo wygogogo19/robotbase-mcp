@@ -44,7 +44,7 @@ _EDITION_META = {
            "RobotBase MCP — Exclusive Telegram Intelligence"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.43.0",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.43.1",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"

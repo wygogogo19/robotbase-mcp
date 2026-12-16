@@ -1,7 +1,7 @@
 # Installing RobotBase MCP (Exclusive Telegram Intelligence — 8 Tools)
 
 RobotBase provides one remote Streamable HTTP endpoint exposing **exclusive Telegram Intelligence**
-across **9.6M+ indexed public messages & 160K+ channels**. Zero Telegram credentials, no API key needed to start.
+across **13.3M+ indexed public messages & 207K+ channels**. Zero Telegram credentials, no API key needed to start.
 
 ## Endpoint
 

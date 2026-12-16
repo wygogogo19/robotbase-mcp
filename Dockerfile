@@ -1,4 +1,4 @@
-# Pure Telegram Intelligence MCP server (8 tools across 9.6M+ public messages & 160K+ channels).
+# Pure Telegram Intelligence MCP server (8 tools across 13.3M+ public messages & 207K+ channels).
 # All upstream endpoints are environment-driven; no secrets are baked in.
 FROM python:3.12-slim
 

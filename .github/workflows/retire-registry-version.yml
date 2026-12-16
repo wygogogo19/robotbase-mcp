@@ -1,27 +1,12 @@
-name: Retire old MCP Registry editions
-
-# Retires all active versions of io.github.wygogogo19/robotbase-mcp from the Official MCP Registry
-# (hosted RobotBase MCP retired on 2026-12-16; robotbase.cc now operates as RobotBase Observatory).
+name: Retire Legacy MCP Registry Versions (Manual Only)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/retire-registry-version.yml"
   workflow_dispatch:
     inputs:
-      server:
-        description: "Server name (optional; defaults to retiring all active versions of robotbase-mcp)"
-        required: false
-        default: ""
-      version:
-        description: "Registry version (optional; used only when server is set)"
-        required: false
-        default: ""
-      status:
-        description: "active | deprecated | deleted"
-        required: false
-        default: "deleted"
+      versions:
+        description: "Space-separated versions to delete"
+        required: true
+        type: string
 
 permissions:
   id-token: write
@@ -30,49 +15,16 @@ permissions:
 jobs:
   retire:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
+      - uses: actions/checkout@v4
       - name: Install mcp-publisher
         run: |
-          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
-
-      - name: Authenticate to the MCP Registry (GitHub OIDC)
-        run: ./mcp-publisher login github-oidc
-
-      - name: Retire active MCP Registry versions
+          curl -sSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar -xz mcp-publisher
+          sudo mv mcp-publisher /usr/local/bin/
+      - name: Login via GitHub OIDC
+        run: mcp-publisher login github-oidc
+      - name: Retire specified versions
         run: |
-          set -euo pipefail
-          IN_SERVER="${{ github.event.inputs.server }}"
-          IN_VERSION="${{ github.event.inputs.version }}"
-          IN_STATUS="${{ github.event.inputs.status || 'deleted' }}"
-          MSG="Retired on 2026-12-16: RobotBase retired its hosted MCP server and now operates as an independent AI Agent & Telegram Data Observatory at https://robotbase.cc/"
-          if [ -n "$IN_SERVER" ] && [ -n "$IN_VERSION" ]; then
-            echo "setting $IN_SERVER@$IN_VERSION -> $IN_STATUS"
-            ./mcp-publisher status --status "$IN_STATUS" --message "$MSG" "$IN_SERVER" "$IN_VERSION"
-            exit 0
-          fi
-          python3 - <<'PY'
-          import json, subprocess, urllib.parse, urllib.request
-          servers = [
-              "io.github.wygogogo19/robotbase-mcp",
-          ]
-          msg = "Retired on 2026-12-16: RobotBase retired its hosted MCP server and now operates as an independent AI Agent & Telegram Data Observatory at https://robotbase.cc/"
-          for name in servers:
-              enc = urllib.parse.quote(name, safe="")
-              url = f"https://registry.modelcontextprotocol.io/v0.1/servers/{enc}/versions"
-              data = json.loads(urllib.request.urlopen(url, timeout=20).read().decode())
-              active_versions = []
-              for item in data.get("servers", []):
-                  ver = item.get("server", {}).get("version")
-                  st = item.get("_meta", {}).get("io.modelcontextprotocol.registry/official", {}).get("status")
-                  if ver and st == "active":
-                      active_versions.append(ver)
-              print(f"{name}: active={active_versions}")
-              for ver in active_versions:
-                  cmd = ["./mcp-publisher", "status", "--status", "deleted", "--message", msg, name, ver]
-                  print("running:", " ".join(cmd))
-                  subprocess.run(cmd, check=True)
-          PY
+          for v in ${{ inputs.versions }}; do
+            mcp-publisher delete io.github.wygogogo19/robotbase-mcp --version "$v"
+          done
