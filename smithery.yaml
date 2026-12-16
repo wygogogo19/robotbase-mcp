@@ -5,10 +5,10 @@ name: robotbase-mcp
 displayName: RobotBase MCP — Exclusive Telegram Intelligence
 description: >-
   Exclusive Telegram Intelligence MCP endpoint (https://robotbase.cc/mcp) with 8 read-only
-  tools across 13.3M+ indexed public messages & 207K+ channels: alpha radar, real-time search,
+  tools across 13.6M+ indexed public messages & 209K+ channels: alpha radar, real-time search,
   channel discovery, mention velocity trends, channel dossiers, scam checks & daily briefs.
-  Shared 10 free calls/day/IP; then x402 USDC on Base/Solana or Pro monthly ($29-$99/mo).
-version: 0.43.1
+  Shared 1,000 free calls/day/IP; then x402 USDC on Base/Solana or Pro monthly ($29-$99/mo).
+version: 0.43.2
 license: MIT
 homepage: https://robotbase.cc/mcp
 repository: https://github.com/wygogogo19/robotbase-mcp

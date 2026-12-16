@@ -44,7 +44,7 @@ _EDITION_META = {
            "RobotBase MCP — Exclusive Telegram Intelligence"),
 }
 PORT = int(os.environ.get("RB_PORT") or _EDITION_META[EDITION][1])
-SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.43.1",
+SERVER_INFO = {"name": _EDITION_META[EDITION][0], "version": "0.43.2",
                "title": _EDITION_META[EDITION][2]}
 ZEC_BASE = "http://10.210.254.160:8080"
 HOME_BASE = "http://127.0.0.1:8081"
@@ -1506,7 +1506,7 @@ def t_zec_block_attribution_intel(blocks=200):
 # 计费：每个 IP 每天 5 次免费；超出后走 x402（USDC）。2026-10-16 起不再发放 API key。
 RISK_TOOLS = ()
 RISK_FREE_PER_DAY = 5
-FREE_CALLS_PER_DAY = int(os.environ.get("RB_FREE_CALLS_PER_DAY", "10"))
+FREE_CALLS_PER_DAY = int(os.environ.get("RB_FREE_CALLS_PER_DAY", "1000"))
 RISK_DB = os.environ.get("RB_RISK_DB", "/opt/mcp/risk_quota.db")
 GOPLUS_BASE = os.environ.get("RB_GOPLUS_BASE", "https://api.gopluslabs.io/api/v1")
 TRONGRID_BASE = os.environ.get("RB_TRONGRID_BASE", "https://api.trongrid.io")
@@ -1515,7 +1515,7 @@ USDT_DECIMALS = 6
 TRON_FINALITY_BLOCKS = 19          # 波场 SR 共识的不可逆深度（约 57 秒）
 # 2026-10-16：/billing/pricing 的 API-key 商店已整体退役（不再卖 key、不再按月订阅），
 # 付费只走 x402。充值指引统一指向首页定价段。
-TOPUP_URL = "https://robotbase.cc/#pricing"
+TOPUP_URL = "https://robotbase.cc/try"
 
 # ---- 2026-10-15 修复：账本一致性 / 重试安全 --------------------------------
 # 外部实测发现：客户端拿不到响应（链路抖动、工具耗时 24s 超过客户端超时重试），
@@ -2455,7 +2455,7 @@ TOOLS = [    ("list_chains",
      "Returns: risk_level (low|medium|high|unknown), safety_score, hit_flags (sanctioned / money_laundering / "
      "mixer / cybercrime / phishing / blacklist_doubt ...), malicious_contracts_created, account {activated, "
      "age_days, balance_trx, is_contract, trc20_holdings}, not_covered[] and a disclaimer. "
-     "Metered: 10 free calls/day per IP, then 0.01 USDC per call over x402. There is no API key: "
+     "Metered: 1,000 free calls/day per IP, then 0.01 USDC per call over x402. There is no API key: "
      "the 402 answer carries the machine-readable terms in structuredContent.accepts[].",
      {"type": "object", "properties": {"address": {"type": "string",
                                                    "description": "TRON base58 address (T...)"}},
@@ -2473,7 +2473,7 @@ TOOLS = [    ("list_chains",
      "confirmations, blocks_until_finality, block_number, block_time_utc, amount_usdt, from, to, fee_trx, "
      "checks {}, verified and a plain-language verdict. Pass expected_to / expected_amount_usdt to have the "
      "recipient and amount matched for you. "
-     "Metered: 10 free calls/day per IP, then 0.01 USDC per call over x402. There is no API key: "
+     "Metered: 1,000 free calls/day per IP, then 0.01 USDC per call over x402. There is no API key: "
      "the 402 answer carries the machine-readable terms in structuredContent.accepts[].",
      {"type": "object", "properties": {"txid": {"type": "string", "description": "TRON transaction id (64 hex chars)"},
                                        "expected_to": {"type": "string", "description": "Optional: the recipient you expect"},
@@ -3848,13 +3848,13 @@ def call_tool(name, args):
 def _edition_instructions():
     n = len(TOOLS)
     common = (" Every tool is a read-only query: zero Telegram login, no MTProto session, and no custody. "
-              "Each IP gets 10 free calls/day shared across all %d tools; past that, calls settle in USDC "
+              "Each IP gets 1,000 free calls/day shared across all %d tools; past that, calls settle in USDC "
               "on Base or Solana over x402 (or via optional Pro monthly Bearer tokens at admin@robotbase.cc). "
               "Every x402-paid answer carries its own payment-response metadata." % n)
     return ("RobotBase MCP is the exclusive Telegram Intelligence MCP for AI agents (%d read-only tools "
-            "at https://robotbase.cc/mcp) across 9.6M+ indexed public messages and 160K+ channels: "
+            "at https://robotbase.cc/mcp) across 13.6M+ indexed public messages and 209K+ channels: "
             "tg_alpha_radar, tg_search_messages, tg_search_channels, tg_trends, tg_channel_dossier, "
-            "tg_scam_check, tg_daily_brief, and tg_corpus_stats." % n + common)
+            "tg_scam_check, tg_daily_brief, and tg_corpus_stats. Core Telegram data infrastructure powered by qusou.app (https://qusou.app/)." % n + common)
 
 
 def handle(msg):
@@ -3968,7 +3968,7 @@ def handle(msg):
 DOC_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RobotBase MCP · Exclusive Telegram Intelligence (8 tools)</title>
-<meta name="description" content="Exclusive Telegram Intelligence MCP for AI agents (9.6M+ public messages, 160K+ channels): alpha radar, search, mention velocity trends, channel dossiers, scam checks &amp; daily briefs. __TOOL_COUNT__ read-only tools; 10 free calls/day/IP, then x402 USDC or Pro monthly.">
+<meta name="description" content="Exclusive Telegram Intelligence MCP for AI agents (13.6M+ public messages, 209K+ channels): alpha radar, search, mention velocity trends, channel dossiers, scam checks &amp; daily briefs. __TOOL_COUNT__ read-only tools; 1,000 free calls/day/IP, then x402 USDC or Pro monthly.">
 <style>
 :root{--bg:#070a0f;--panel:#0f141c;--line:#1f2733;--text:#e8eef6;--muted:#8b98a9;--brand:#ff7a2f;--brand2:#ffc46b}
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
@@ -4003,8 +4003,8 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 </script>
 </head><body><div class="wrap">
 <h1>RobotBase MCP Server</h1>
-<div class="tag">MCP · Exclusive Telegram Intelligence + Web3 · __TOOL_COUNT__ tools · pay per call</div>
-<div class="sub">One unified TG + Web3 MCP endpoint (https://robotbase.cc/mcp): 8 exclusive Telegram Intelligence tools across 9.6M+ indexed messages &amp; 160K+ channels (alpha radar, live search, trends, channel dossiers, scam check, daily briefs), plus 10 Web3 market &amp; 5-chain external-RPC tools (prediction_market_odds, crypto_trending, 6 Ethereum tools, evm_rpc for Base/Polygon/BSC, and solana_rpc; 0 self-hosted). Every tool is read-only: none sign, trade, move funds or hold keys. Calls past the shared 10/day/IP free pool settle in USDC on Base or Solana over x402 — no API key, no account, no subscription.</div>
+<div class="tag">MCP · Telegram Ecosystem Data &amp; MCP Hub · __TOOL_COUNT__ tools · pay per call</div>
+<div class="sub">Exclusive Telegram Intelligence MCP endpoint (<a href="https://robotbase.cc/mcp">https://robotbase.cc/mcp</a>) · 8 read-only tools across 209K+ channels &amp; 13.6M+ messages · Core data &amp; indexing infrastructure powered by <a href="https://qusou.app/">qusou.app</a>. Every tool is read-only: zero MTProto login, zero custody. <b>1,000 free calls/day/IP</b> (resets 00:00 Beijing time), then flat <b>1 credit ($0.01 USDC)/call</b> via x402 on Base or Solana (aligned with <a href="https://qusou.app/mcp">qusou.app/mcp</a>).</div>
 
 <div class="card">
   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
@@ -4042,12 +4042,12 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
                                             │ Cloudflare Tunnel
                                             ▼
                       gateway (/mcp reverse proxy) ──► MCP service (:8090)
-                        └── Telegram Intel Corpus   9.6M+ public messages / 160K+ channels</pre></div>
+                        └── Telegram Intel Corpus   13.6M+ public messages / 209K+ channels</pre></div>
 
 <h2>Rate limits and privacy</h2>
 <div class="card"><div class="grid">
-<div><div class="muted">Access</div><div><b>First 10 calls/day/IP free</b> shared across all __TOOL_COUNT__ tools; no API key, no signup</div></div>
-<div><div class="muted">Paid usage</div><div>Past the free pool: x402 USDC on Base or Solana (1-2 credits/call depending on tool; 1 credit = $0.01).</div></div>
+<div><div class="muted">Access</div><div><b>First 1,000 calls/day/IP free</b> shared across all __TOOL_COUNT__ tools; no API key, no signup</div></div>
+<div><div class="muted">Paid usage</div><div>Past the free pool: x402 USDC on Base or Solana (flat 1 credit ($0.01 USDC) per call across all 8 tools — aligned with qusou.app/mcp).</div></div>
 <div><div class="muted">Payment</div><div>USDC on Base or Solana, from your own wallet — <b>no API key, no subscription</b>.</div></div>
 <div><div class="muted">Anonymous</div><div><b>120 req/min/IP</b></div></div>
 <div><div class="muted">Privacy</div><div>Audit keeps only the first 16 chars of the IP SHA256 — <b>query arguments are never logged</b></div></div>
@@ -4056,8 +4056,8 @@ border-radius:10px;padding:9px 14px;font-size:13px;opacity:0;transition:.25s;poi
 
 <h2 id="pricing">Pricing</h2>
 <div class="card"><div class="grid">
-<div><div class="muted">Free tier</div><div><b>10 calls/day/IP</b> shared across all __TOOL_COUNT__ tools</div></div>
-<div><div class="muted">Past the free pool</div><div><b>x402 credits</b> — 1 credit ($0.01) for most tools; 2 credits ($0.02) for <code>tg_trends</code>, <code>tg_channel_dossier</code>, <code>tg_scam_check</code>; 3 credits ($0.03) for <code>tg_alpha_radar</code></div></div>
+<div><div class="muted">Free tier</div><div><b>1,000 calls/day/IP</b> shared across all __TOOL_COUNT__ tools</div></div>
+<div><div class="muted">Past the free pool</div><div><b>x402 credits</b> — flat <b>1 credit ($0.01 USDC)</b> per call across all 8 tools (aligned with <a href="https://qusou.app/mcp">qusou.app/mcp</a>)</div></div>
 <div><div class="muted">How you pay</div><div><b>x402</b> — USDC on Base or Solana, paid by the caller's own wallet</div></div>
 <div><div class="muted">Credit packs</div><div><b>10 credits / 0.10 USDC</b> · <b>100 credits / 1.00 USDC</b> — live terms in <code>accepts[]</code></div></div>
 </div>
@@ -5744,7 +5744,7 @@ def _llms_text():
              "Endpoint: %s/mcp" % base,
              "Tools: %d" % len(TOOLS),
              "Transport: MCP Streamable HTTP (2025-06-18), stateless; x402 needs no API key or account.",
-             "Metering: one shared 10 free calls/day/IP across all %d tools; beyond that x402 USDC on Base or Solana (1 credit = $0.01)." % len(TOOLS),
+             "Metering: one shared 1,000 free calls/day/IP across all %d tools; beyond that x402 USDC on Base or Solana (1 credit = $0.01)." % len(TOOLS),
              "",
              "## Tools", ""]
     for name, desc, *_ in _ordered_tools():
@@ -5770,7 +5770,7 @@ _EDITION_BASE = {
 def _edition_card_desc():
     n = len(TOOLS)
     return ("RobotBase MCP is an exclusive Telegram Intelligence read-only MCP endpoint (%d tools at https://robotbase.cc/mcp) "
-            "across 9.6M+ indexed public messages and 160K+ channels: alpha radar, live search, channel discovery, "
+            "across 13.6M+ indexed public messages and 209K+ channels: alpha radar, live search, channel discovery, "
             "mention velocity trends, channel dossiers, scam check, daily briefs, and corpus stats. "
             "First %d calls/day/IP are free across all tools; after that x402 USDC (Base/Solana) or Pro monthly ($29-$99/mo)."
             % (n, FREE_CALLS_PER_DAY))
@@ -5783,7 +5783,7 @@ def server_card():
         "free_calls_per_day": FREE_CALLS_PER_DAY,
         "free_scope": "per IP, shared across all %d tools" % n,
         "risk_library_free_calls_per_day": FREE_CALLS_PER_DAY,
-        "metered": "past the shared %d/day: x402 USDC on Base or Solana (1 credit = $0.01; 3 credits for tg_alpha_radar; 2 credits for tg_trends/tg_channel_dossier/tg_scam_check; 1 credit for all other tools)" % FREE_CALLS_PER_DAY,
+        "metered": "past the shared %d/day: x402 USDC on Base or Solana (flat 1 credit = $0.01 USDC across all 8 tools — same billing & quota rules as qusou.app/mcp; packs: 0.10 USDC = 10 credits, 1.00 USDC = 100 credits)" % FREE_CALLS_PER_DAY,
         "api_key": "none for x402; no account required",
         "subscription": "optional Pro/Custom plans ($29-$99/mo) via admin@robotbase.cc",
     }
@@ -5814,8 +5814,8 @@ def server_card():
 
 X402_REST_ROUTES = [
     ("/api/x402/tg/alpha-radar", "tg_alpha_radar", {"category": "all", "hours": 24, "limit": 10}, ["Telegram"], "Scan surging Telegram tickers, EVM contracts & AI GitHub repos"),
-    ("/api/x402/tg/search-messages", "tg_search_messages", {"query": "Solana", "days": 7, "limit": 5}, ["Telegram"], "Search 9.6M+ indexed public Telegram channel and group messages"),
-    ("/api/x402/tg/search-channels", "tg_search_channels", {"query": "crypto", "kind": "channel", "limit": 5}, ["Telegram"], "Search and rank 160K+ public Telegram channels, groups, and bots"),
+    ("/api/x402/tg/search-messages", "tg_search_messages", {"query": "Solana", "days": 7, "limit": 5}, ["Telegram"], "Search 13.6M+ indexed public Telegram channel and group messages"),
+    ("/api/x402/tg/search-channels", "tg_search_channels", {"query": "crypto", "kind": "channel", "limit": 5}, ["Telegram"], "Search and rank 209K+ public Telegram channels, groups, and bots"),
     ("/api/x402/tg/trends", "tg_trends", {"keywords": ["BTC", "Solana"], "days": 7}, ["Telegram"], "Compare daily Telegram mention velocity and momentum for 1-5 keywords"),
     ("/api/x402/tg/channel-dossier", "tg_channel_dossier", {"identifier": "@crypto"}, ["Telegram"], "Get structured due-diligence dossier on a Telegram channel or group"),
     ("/api/x402/tg/scam-check", "tg_scam_check", {"target": "@crypto"}, ["Telegram", "Security"], "Run heuristic scam, impersonation, and risk check on a Telegram target"),
@@ -5958,12 +5958,11 @@ def build_openapi_spec():
         "info": {
             "title": "RobotBase — Exclusive Telegram Intelligence API",
             "version": SERVER_INFO["version"],
-            "description": "Exclusive Telegram Intelligence across 9.6M+ indexed public messages and 160K+ channels (alpha radar, search, trends, channel dossiers, scam checks, daily briefs, corpus stats).",
+            "description": "Exclusive Telegram Intelligence across 13.6M+ indexed public messages and 209K+ channels (alpha radar, search, trends, channel dossiers, scam checks, daily briefs, corpus stats).",
             "x-guidance": (
                 "Paid REST routes (/api/x402/tg/*) return an HTTP 402 x402 v2 Payment-Required challenge on Base or Solana USDC. "
-                "Settling one 0.10 USDC pack issues 10 reusable credits tied to the signed payment payload (tg_alpha_radar=3 credits; "
-                "tg_trends/tg_channel_dossier/tg_scam_check=2 credits; all other tools=1 credit) — resend the same Payment-Signature header across calls until spent. "
-                "All 8 Telegram Intelligence tools are also available over MCP Streamable HTTP at POST https://robotbase.cc/mcp with 10 free calls/day/IP (or Pro monthly plans at admin@robotbase.cc)."
+                "Settling one 0.10 USDC pack issues 10 reusable credits tied to the signed payment payload (flat 1 credit = $0.01 USDC across all 8 tools, aligned with qusou.app/mcp) — resend the same Payment-Signature header across calls until spent. "
+                "All 8 Telegram Intelligence tools are also available over MCP Streamable HTTP at POST https://robotbase.cc/mcp with 1,000 free calls/day/IP (or Pro monthly plans at admin@robotbase.cc)."
             ),
             "contact": {"email": "ops@robotbase.cc", "url": "https://robotbase.cc/"},
         },
