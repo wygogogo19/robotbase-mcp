@@ -1,8 +1,7 @@
 name: Retire old MCP Registry editions
 
-# Retires all active versions of the 4 consolidated sub-branch MCP Registry entries
-# (robotbase-tg, robotbase-web3, robotbase-dev, robotbase-content) on push to main,
-# leaving io.github.wygogogo19/robotbase-mcp as the sole active entry.
+# Retires all active versions of io.github.wygogogo19/robotbase-mcp from the Official MCP Registry
+# (hosted RobotBase MCP retired on 2026-12-16; robotbase.cc now operates as RobotBase Observatory).
 
 on:
   push:
@@ -12,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       server:
-        description: "Server name (optional; if empty, retires all active versions of the 4 retired sub-editions)"
+        description: "Server name (optional; defaults to retiring all active versions of robotbase-mcp)"
         required: false
         default: ""
       version:
@@ -43,13 +42,13 @@ jobs:
       - name: Authenticate to the MCP Registry (GitHub OIDC)
         run: ./mcp-publisher login github-oidc
 
-      - name: Retire sub-edition versions
+      - name: Retire active MCP Registry versions
         run: |
           set -euo pipefail
           IN_SERVER="${{ github.event.inputs.server }}"
           IN_VERSION="${{ github.event.inputs.version }}"
           IN_STATUS="${{ github.event.inputs.status || 'deleted' }}"
-          MSG="Retired in v0.41.0: consolidated into unified io.github.wygogogo19/robotbase-mcp at https://robotbase.cc/mcp"
+          MSG="Retired on 2026-12-16: RobotBase retired its hosted MCP server and now operates as an independent AI Agent & Telegram Data Observatory at https://robotbase.cc/"
           if [ -n "$IN_SERVER" ] && [ -n "$IN_VERSION" ]; then
             echo "setting $IN_SERVER@$IN_VERSION -> $IN_STATUS"
             ./mcp-publisher status --status "$IN_STATUS" --message "$MSG" "$IN_SERVER" "$IN_VERSION"
@@ -58,12 +57,9 @@ jobs:
           python3 - <<'PY'
           import json, subprocess, urllib.parse, urllib.request
           servers = [
-              "io.github.wygogogo19/robotbase-tg",
-              "io.github.wygogogo19/robotbase-web3",
-              "io.github.wygogogo19/robotbase-dev",
-              "io.github.wygogogo19/robotbase-content",
+              "io.github.wygogogo19/robotbase-mcp",
           ]
-          msg = "Retired in v0.41.0: consolidated into unified io.github.wygogogo19/robotbase-mcp at https://robotbase.cc/mcp"
+          msg = "Retired on 2026-12-16: RobotBase retired its hosted MCP server and now operates as an independent AI Agent & Telegram Data Observatory at https://robotbase.cc/"
           for name in servers:
               enc = urllib.parse.quote(name, safe="")
               url = f"https://registry.modelcontextprotocol.io/v0.1/servers/{enc}/versions"
