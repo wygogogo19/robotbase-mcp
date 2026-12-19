@@ -1,7 +1,7 @@
 {
  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
  "name": "io.github.wygogogo19/robotbase-mcp",
- "description": "Telegram Ecosystem Data & MCP Hub (powered by qusou.app): 8 TG tools, 100 free/day + $0.01 x402.",
+ "description": "RobotBase English Telegram search & Hosted MCP: 8 TG tools across 10.7K+ English channels & 983K+ messages; 100 free calls/day + $0.01 x402.",
  "version": "0.43.3",
  "repository": {
   "url": "https://github.com/wygogogo19/robotbase-mcp",
